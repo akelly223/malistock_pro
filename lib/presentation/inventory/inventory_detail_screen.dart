@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -10,6 +11,7 @@ import '../../app/providers/session_provider.dart';
 import '../../app/providers/repository_providers.dart';
 import '../../app/providers/stock_invalidation.dart';
 import '../../core/widgets/app_button.dart';
+import '../../core/utils/barcode_utils.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/services/inventory_export_service.dart';
 import '../../core/services/inventory_import_service.dart';
@@ -35,6 +37,37 @@ class InventoryDetailScreen extends ConsumerStatefulWidget {
 
 class _InventoryDetailScreenState extends ConsumerState<InventoryDetailScreen> {
   bool _isBusy = false;
+
+  /// Ligne du dernier article scanné, mise en surbrillance.
+  int? _derniereLigneScanneeId;
+
+  /// Comptage à la douchette : +1 sur la ligne de l'article scanné.
+  /// Retourne le résultat à afficher sous le champ de scan.
+  Future<_ResultatScan> _scannerArticle(String saisie) async {
+    final article =
+        await ref.read(articleRepositoryProvider).trouverParScan(saisie);
+    if (article == null) {
+      final code = canoniserCodeBarres(saisie) ?? saisie;
+      return _ResultatScan.erreur('Aucun article avec le code « $code ».');
+    }
+    try {
+      final ligne = await ref.read(inventoryRepositoryProvider).incrementerComptage(
+            inventoryId: widget.inventoryId,
+            articleId: article.id,
+          );
+      if (ligne == null) {
+        return _ResultatScan.erreur(
+            '« ${article.nom} » ne fait pas partie de cet inventaire.');
+      }
+      _invalidate();
+      if (mounted) setState(() => _derniereLigneScanneeId = ligne.id);
+      return _ResultatScan.ok('${ligne.articleNom} — compté : '
+          '${ligne.stockPhysique!.toStringAsFixed(0)} '
+          '(théorique ${ligne.stockTheorique.toStringAsFixed(0)})');
+    } catch (e) {
+      return _ResultatScan.erreur('$e');
+    }
+  }
 
   void _invalidate() {
     ref.invalidate(inventoryDetailProvider(widget.inventoryId));
@@ -299,6 +332,10 @@ class _InventoryDetailScreenState extends ConsumerState<InventoryDetailScreen> {
           InventorySummaryBar(inventaire: inv),
           const SizedBox(height: 16),
           _buildActions(inv, lignes),
+          if (inv.estModifiable) ...[
+            const SizedBox(height: 16),
+            _BarreScanInventaire(onScan: _scannerArticle),
+          ],
           const SizedBox(height: 20),
           Text('Lignes (${lignes.length})', style: AppTextStyles.h3),
           const SizedBox(height: 8),
@@ -317,6 +354,8 @@ class _InventoryDetailScreenState extends ConsumerState<InventoryDetailScreen> {
                       itemBuilder: (context, i) => _LigneTile(
                         ligne: lignes[i],
                         modifiable: inv.estModifiable,
+                        enSurbrillance:
+                            lignes[i].id == _derniereLigneScanneeId,
                         onTap: inv.estModifiable
                             ? () => _corrigerLigne(lignes[i])
                             : null,
@@ -456,8 +495,14 @@ class _LigneTile extends StatelessWidget {
   final InventoryLineEntity ligne;
   final bool modifiable;
   final VoidCallback? onTap;
+  final bool enSurbrillance;
 
-  const _LigneTile({required this.ligne, required this.modifiable, this.onTap});
+  const _LigneTile({
+    required this.ligne,
+    required this.modifiable,
+    this.onTap,
+    this.enSurbrillance = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -472,8 +517,9 @@ class _LigneTile extends StatelessWidget {
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: AppColors.border)),
+        decoration: BoxDecoration(
+          color: enSurbrillance ? AppColors.successLight : null,
+          border: const Border(bottom: BorderSide(color: AppColors.border)),
         ),
         child: Row(
           children: [
@@ -530,6 +576,106 @@ class _LigneTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ResultatScan {
+  final String message;
+  final bool succes;
+  const _ResultatScan.ok(this.message) : succes = true;
+  const _ResultatScan.erreur(this.message) : succes = false;
+}
+
+/// Champ de comptage à la douchette : chaque scan (code + Entrée)
+/// ajoute 1 au stock physique de l'article. Le champ se vide et garde le
+/// focus pour enchaîner les scans sans toucher la souris.
+class _BarreScanInventaire extends StatefulWidget {
+  final Future<_ResultatScan> Function(String saisie) onScan;
+
+  const _BarreScanInventaire({required this.onScan});
+
+  @override
+  State<_BarreScanInventaire> createState() => _BarreScanInventaireState();
+}
+
+class _BarreScanInventaireState extends State<_BarreScanInventaire> {
+  final _controller = TextEditingController();
+  final _focusNode = FocusNode();
+  _ResultatScan? _dernier;
+  bool _enCours = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  Future<void> _valider(String valeur) async {
+    final saisie = valeur.trim();
+    if (saisie.isEmpty || _enCours) return;
+    _enCours = true;
+    _controller.clear();
+    try {
+      final resultat = await widget.onScan(saisie);
+      if (!resultat.succes) SystemSound.play(SystemSoundType.alert);
+      if (mounted) setState(() => _dernier = resultat);
+    } finally {
+      _enCours = false;
+      if (mounted) _focusNode.requestFocus();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dernier = _dernier;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        SizedBox(
+          width: 380,
+          child: TextField(
+            controller: _controller,
+            focusNode: _focusNode,
+            autofocus: true,
+            onSubmitted: _valider,
+            decoration: const InputDecoration(
+              labelText: 'Scanner un article',
+              hintText: 'Code-barres / ISBN puis Entrée (+1)',
+              prefixIcon: Icon(Icons.qr_code_scanner_rounded),
+              isDense: true,
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        if (dernier != null)
+          Expanded(
+            child: Row(
+              children: [
+                Icon(
+                  dernier.succes
+                      ? Icons.check_circle_rounded
+                      : Icons.error_outline_rounded,
+                  size: 20,
+                  color: dernier.succes ? AppColors.success : AppColors.danger,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    dernier.message,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.bodyBold.copyWith(
+                      color:
+                          dernier.succes ? AppColors.success : AppColors.danger,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

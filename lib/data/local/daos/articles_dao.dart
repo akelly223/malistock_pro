@@ -20,15 +20,37 @@ class ArticlesDao extends DatabaseAccessor<AppDatabase>
       (select(articles)..where((a) => a.code.equals(code)))
           .getSingleOrNull();
 
+  /// [codeBarres] doit déjà être sous forme canonique
+  /// (`canoniserCodeBarres`) — c'est ainsi qu'il est stocké.
+  Future<Article?> getArticleByCodeBarres(String codeBarres) =>
+      (select(articles)..where((a) => a.codeBarres.equals(codeBarres)))
+          .getSingleOrNull();
+
+  /// Résolution d'un scan douchette : correspondance exacte sur le
+  /// code-barres canonique, sinon sur le code article (étiquettes
+  /// internes). Articles actifs uniquement.
+  Future<Article?> trouverParScan(
+      {required String codeBarres, required String code}) async {
+    final parCodeBarres = await (select(articles)
+          ..where((a) => a.actif.equals(true) & a.codeBarres.equals(codeBarres)))
+        .getSingleOrNull();
+    if (parCodeBarres != null) return parCodeBarres;
+    return (select(articles)
+          ..where((a) => a.actif.equals(true) & a.code.equals(code)))
+        .getSingleOrNull();
+  }
+
   /// Suggestion automatique lors de la saisie : recherche LIKE sur le
-  /// nom ou le code, limitée à 5 résultats pour rester rapide et
-  /// pertinent (ex: "ri" -> "Riz local", "Riz parfumé", "Riz Gambiaka").
+  /// nom, le code ou le code-barres, limitée à 5 résultats pour rester
+  /// rapide et pertinent (ex: "ri" -> "Riz local", "Riz parfumé").
   Future<List<Article>> searchArticles(String query) {
     final likeQuery = '%$query%';
     return (select(articles)
           ..where((a) =>
               a.actif.equals(true) &
-              (a.nom.like(likeQuery) | a.code.like(likeQuery)))
+              (a.nom.like(likeQuery) |
+                  a.code.like(likeQuery) |
+                  a.codeBarres.like(likeQuery)))
           ..limit(5))
         .get();
   }

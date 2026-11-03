@@ -1,4 +1,3 @@
-import '../../../domain/entities/article.dart';
 import '../../../domain/repositories/article_repository.dart';
 import '../import_executor.dart';
 import '../import_field.dart';
@@ -85,6 +84,8 @@ class ArticleImportExecutor implements ImportExecutor {
           _parseDouble(row[ImportField.stockInitial]?.trim()) ?? 0.0;
       final stockMin =
           _parseDouble(row[ImportField.stockMinimum]?.trim()) ?? 0.0;
+      final codeBarresRaw = row[ImportField.codeBarres]?.trim() ?? '';
+      final codeBarres = codeBarresRaw.isEmpty ? null : codeBarresRaw;
 
       try {
         final existant = await _repo.getArticleByCode(code);
@@ -97,6 +98,7 @@ class ArticleImportExecutor implements ImportExecutor {
             prixAchat: prixAchat,
             prixVente: prixVente,
             stockMinimum: stockMin,
+            codeBarres: codeBarres,
           );
 
           if (importerAvecStock &&
@@ -112,18 +114,14 @@ class ArticleImportExecutor implements ImportExecutor {
         } else {
           final strategie = strategyPerItem?[code] ?? globalStrategy;
           if (strategie == DuplicateStrategy.mettreAJour) {
-            await _repo.updateArticle(ArticleEntity(
-              id: existant.id,
-              code: existant.code,
+            // copyWith : conserve dépôt-vente, description, prix euro… que
+            // le fichier d'import ne contient pas.
+            await _repo.updateArticle(existant.copyWith(
               nom: nom,
-              categorieId: existant.categorieId,
-              categorieNom: existant.categorieNom,
               prixAchat: prixAchat,
               prixVente: prixVente,
               stockMinimum: stockMin > 0 ? stockMin : existant.stockMinimum,
-              stockTotal: existant.stockTotal,
-              dateCreation: existant.dateCreation,
-              actif: existant.actif,
+              codeBarres: codeBarres,
             ));
             updated++;
           } else {

@@ -17,6 +17,9 @@ class ArticleEntity {
   /// Description libre optionnelle (notes, détails produit...).
   final String? description;
 
+  /// Code-barres / ISBN (forme canonique, voir `canoniserCodeBarres`).
+  final String? codeBarres;
+
   const ArticleEntity({
     required this.id,
     required this.code,
@@ -31,7 +34,33 @@ class ArticleEntity {
     required this.actif,
     this.tauxTvaDefaut = 18,
     this.description,
+    this.codeBarres,
   });
+
+  ArticleEntity copyWith({
+    String? code,
+    String? nom,
+    double? prixAchat,
+    double? prixVente,
+    double? stockMinimum,
+    String? codeBarres,
+  }) =>
+      ArticleEntity(
+        id: id,
+        code: code ?? this.code,
+        nom: nom ?? this.nom,
+        categorieId: categorieId,
+        categorieNom: categorieNom,
+        prixAchat: prixAchat ?? this.prixAchat,
+        prixVente: prixVente ?? this.prixVente,
+        stockMinimum: stockMinimum ?? this.stockMinimum,
+        stockTotal: stockTotal,
+        dateCreation: dateCreation,
+        actif: actif,
+        tauxTvaDefaut: tauxTvaDefaut,
+        description: description,
+        codeBarres: codeBarres ?? this.codeBarres,
+      );
 
   /// Stock totalement épuisé (0 unité).
   bool get estEnRuptureTotale => stockTotal <= 0;

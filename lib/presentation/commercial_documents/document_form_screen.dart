@@ -9,6 +9,7 @@ import '../../app/theme/app_text_styles.dart';
 import '../../app/providers/repository_providers.dart';
 import '../../core/services/draft_service.dart';
 import '../../core/widgets/app_button.dart';
+import '../../core/widgets/article_quick_create_dialog.dart';
 import '../../core/widgets/document_header_form.dart';
 import '../../core/widgets/document_lines_editor.dart';
 import '../../core/widgets/document_totals_footer.dart';
@@ -278,6 +279,11 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
               onSearchArticle: _chercherArticles,
               onAjouter: (input) =>
                   notifier.ajouterLigne(input, atStart: true),
+              onAjouterScan: (input) => notifier.ajouterLigne(input,
+                  atStart: true, fusionner: true),
+              onCreateArticle: (context, texteSaisi) =>
+                  ArticleQuickCreateDialog.show(context,
+                      nomInitial: texteSaisi),
               onMettreAJour: notifier.mettreAJourLigne,
               onSupprimer: notifier.supprimerLigne,
               articlesRecents: formState.storeId == null

@@ -108,7 +108,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(QueryExecutor executor) : super(executor);
 
   @override
-  int get schemaVersion => 21;
+  int get schemaVersion => 22;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -424,6 +424,15 @@ class AppDatabase extends _$AppDatabase {
                 'articles', 'taux_conversion_euro');
           }
 
+          if (from < 22) {
+            _log('Migration v22 : code-barres / ISBN article (scan douchette)');
+            await _ajouterColonneSiAbsente('articles', 'code_barres',
+                'ALTER TABLE articles ADD COLUMN code_barres TEXT NULL');
+            // Rejoué ici car le bloc v20 a pu tourner avant que la colonne
+            // n'existe : l'index unique code_barres y a alors été ignoré.
+            await _creerIndexesPerformance();
+          }
+
           _log('Migration v$from → v$to terminée avec succès');
         },
 
@@ -515,6 +524,10 @@ class AppDatabase extends _$AppDatabase {
           'CREATE INDEX IF NOT EXISTS ix_invoices_client_id ON invoices(client_id)',
       'ix_articles_actif':
           'CREATE INDEX IF NOT EXISTS ix_articles_actif ON articles(actif)',
+      // Unique partiel : plusieurs articles sans code-barres, mais jamais
+      // deux articles avec le même ISBN (le scan doit être sans ambiguïté).
+      'ux_articles_code_barres':
+          'CREATE UNIQUE INDEX IF NOT EXISTS ux_articles_code_barres ON articles(code_barres) WHERE code_barres IS NOT NULL',
       'ix_purchases_date_creation_statut':
           'CREATE INDEX IF NOT EXISTS ix_purchases_date_creation_statut ON purchases(date_creation, statut)',
       'ix_quotes_date_creation':

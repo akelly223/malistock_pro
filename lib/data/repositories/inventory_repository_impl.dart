@@ -269,6 +269,29 @@ class InventoryRepositoryImpl implements InventoryRepository {
   }
 
   @override
+  Future<InventoryLineEntity?> incrementerComptage({
+    required int inventoryId,
+    required int articleId,
+    double pas = 1,
+  }) async {
+    final inventory = await db.inventoriesDao.getInventoryById(inventoryId);
+    if (inventory == null) throw Exception('Inventaire introuvable');
+    if (inventory.statut != DbConstants.inventoryStatusBrouillon) {
+      throw Exception('Cet inventaire a déjà été validé ou annulé');
+    }
+    final lignes = await db.inventoriesDao.getLinesForInventory(inventoryId);
+    final ligne = lignes.where((l) => l.articleId == articleId).firstOrNull;
+    if (ligne == null) return null;
+
+    await corrigerLigne(
+      lineId: ligne.id,
+      stockPhysique: (ligne.stockPhysique ?? 0) + pas,
+    );
+    final miseAJour = await db.inventoriesDao.getLineById(ligne.id);
+    return miseAJour == null ? null : _ligneToEntity(miseAJour);
+  }
+
+  @override
   Future<void> validerInventaire({
     required int inventoryId,
     required int userId,

@@ -984,6 +984,12 @@ class $ArticlesTable extends Articles with TableInfo<$ArticlesTable, Article> {
   late final GeneratedColumn<String> description = GeneratedColumn<String>(
       'description', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _codeBarresMeta =
+      const VerificationMeta('codeBarres');
+  @override
+  late final GeneratedColumn<String> codeBarres = GeneratedColumn<String>(
+      'code_barres', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   @override
   List<GeneratedColumn> get $columns => [
         id,
@@ -997,7 +1003,8 @@ class $ArticlesTable extends Articles with TableInfo<$ArticlesTable, Article> {
         dateCreation,
         actif,
         tauxTvaDefaut,
-        description
+        description,
+        codeBarres
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1074,6 +1081,12 @@ class $ArticlesTable extends Articles with TableInfo<$ArticlesTable, Article> {
           description.isAcceptableOrUnknown(
               data['description']!, _descriptionMeta));
     }
+    if (data.containsKey('code_barres')) {
+      context.handle(
+          _codeBarresMeta,
+          codeBarres.isAcceptableOrUnknown(
+              data['code_barres']!, _codeBarresMeta));
+    }
     return context;
   }
 
@@ -1107,6 +1120,8 @@ class $ArticlesTable extends Articles with TableInfo<$ArticlesTable, Article> {
           DriftSqlType.double, data['${effectivePrefix}taux_tva_defaut'])!,
       description: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}description']),
+      codeBarres: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}code_barres']),
     );
   }
 
@@ -1138,6 +1153,11 @@ class Article extends DataClass implements Insertable<Article> {
 
   /// Description libre optionnelle (notes, détails produit...).
   final String? description;
+
+  /// Code-barres / ISBN lu par la douchette, stocké normalisé (chiffres
+  /// seuls, voir `normaliserCodeBarres`). Unicité garantie par l'index
+  /// partiel `ux_articles_code_barres` (créé dans les migrations).
+  final String? codeBarres;
   const Article(
       {required this.id,
       required this.code,
@@ -1150,7 +1170,8 @@ class Article extends DataClass implements Insertable<Article> {
       required this.dateCreation,
       required this.actif,
       required this.tauxTvaDefaut,
-      this.description});
+      this.description,
+      this.codeBarres});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -1169,6 +1190,9 @@ class Article extends DataClass implements Insertable<Article> {
     map['taux_tva_defaut'] = Variable<double>(tauxTvaDefaut);
     if (!nullToAbsent || description != null) {
       map['description'] = Variable<String>(description);
+    }
+    if (!nullToAbsent || codeBarres != null) {
+      map['code_barres'] = Variable<String>(codeBarres);
     }
     return map;
   }
@@ -1191,6 +1215,9 @@ class Article extends DataClass implements Insertable<Article> {
       description: description == null && nullToAbsent
           ? const Value.absent()
           : Value(description),
+      codeBarres: codeBarres == null && nullToAbsent
+          ? const Value.absent()
+          : Value(codeBarres),
     );
   }
 
@@ -1210,6 +1237,7 @@ class Article extends DataClass implements Insertable<Article> {
       actif: serializer.fromJson<bool>(json['actif']),
       tauxTvaDefaut: serializer.fromJson<double>(json['tauxTvaDefaut']),
       description: serializer.fromJson<String?>(json['description']),
+      codeBarres: serializer.fromJson<String?>(json['codeBarres']),
     );
   }
   @override
@@ -1228,6 +1256,7 @@ class Article extends DataClass implements Insertable<Article> {
       'actif': serializer.toJson<bool>(actif),
       'tauxTvaDefaut': serializer.toJson<double>(tauxTvaDefaut),
       'description': serializer.toJson<String?>(description),
+      'codeBarres': serializer.toJson<String?>(codeBarres),
     };
   }
 
@@ -1243,7 +1272,8 @@ class Article extends DataClass implements Insertable<Article> {
           DateTime? dateCreation,
           bool? actif,
           double? tauxTvaDefaut,
-          Value<String?> description = const Value.absent()}) =>
+          Value<String?> description = const Value.absent(),
+          Value<String?> codeBarres = const Value.absent()}) =>
       Article(
         id: id ?? this.id,
         code: code ?? this.code,
@@ -1257,6 +1287,7 @@ class Article extends DataClass implements Insertable<Article> {
         actif: actif ?? this.actif,
         tauxTvaDefaut: tauxTvaDefaut ?? this.tauxTvaDefaut,
         description: description.present ? description.value : this.description,
+        codeBarres: codeBarres.present ? codeBarres.value : this.codeBarres,
       );
   Article copyWithCompanion(ArticlesCompanion data) {
     return Article(
@@ -1281,6 +1312,8 @@ class Article extends DataClass implements Insertable<Article> {
           : this.tauxTvaDefaut,
       description:
           data.description.present ? data.description.value : this.description,
+      codeBarres:
+          data.codeBarres.present ? data.codeBarres.value : this.codeBarres,
     );
   }
 
@@ -1298,7 +1331,8 @@ class Article extends DataClass implements Insertable<Article> {
           ..write('dateCreation: $dateCreation, ')
           ..write('actif: $actif, ')
           ..write('tauxTvaDefaut: $tauxTvaDefaut, ')
-          ..write('description: $description')
+          ..write('description: $description, ')
+          ..write('codeBarres: $codeBarres')
           ..write(')'))
         .toString();
   }
@@ -1316,7 +1350,8 @@ class Article extends DataClass implements Insertable<Article> {
       dateCreation,
       actif,
       tauxTvaDefaut,
-      description);
+      description,
+      codeBarres);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1332,7 +1367,8 @@ class Article extends DataClass implements Insertable<Article> {
           other.dateCreation == this.dateCreation &&
           other.actif == this.actif &&
           other.tauxTvaDefaut == this.tauxTvaDefaut &&
-          other.description == this.description);
+          other.description == this.description &&
+          other.codeBarres == this.codeBarres);
 }
 
 class ArticlesCompanion extends UpdateCompanion<Article> {
@@ -1348,6 +1384,7 @@ class ArticlesCompanion extends UpdateCompanion<Article> {
   final Value<bool> actif;
   final Value<double> tauxTvaDefaut;
   final Value<String?> description;
+  final Value<String?> codeBarres;
   const ArticlesCompanion({
     this.id = const Value.absent(),
     this.code = const Value.absent(),
@@ -1361,6 +1398,7 @@ class ArticlesCompanion extends UpdateCompanion<Article> {
     this.actif = const Value.absent(),
     this.tauxTvaDefaut = const Value.absent(),
     this.description = const Value.absent(),
+    this.codeBarres = const Value.absent(),
   });
   ArticlesCompanion.insert({
     this.id = const Value.absent(),
@@ -1375,6 +1413,7 @@ class ArticlesCompanion extends UpdateCompanion<Article> {
     this.actif = const Value.absent(),
     this.tauxTvaDefaut = const Value.absent(),
     this.description = const Value.absent(),
+    this.codeBarres = const Value.absent(),
   })  : code = Value(code),
         nom = Value(nom),
         prixVente = Value(prixVente);
@@ -1391,6 +1430,7 @@ class ArticlesCompanion extends UpdateCompanion<Article> {
     Expression<bool>? actif,
     Expression<double>? tauxTvaDefaut,
     Expression<String>? description,
+    Expression<String>? codeBarres,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1405,6 +1445,7 @@ class ArticlesCompanion extends UpdateCompanion<Article> {
       if (actif != null) 'actif': actif,
       if (tauxTvaDefaut != null) 'taux_tva_defaut': tauxTvaDefaut,
       if (description != null) 'description': description,
+      if (codeBarres != null) 'code_barres': codeBarres,
     });
   }
 
@@ -1420,7 +1461,8 @@ class ArticlesCompanion extends UpdateCompanion<Article> {
       Value<DateTime>? dateCreation,
       Value<bool>? actif,
       Value<double>? tauxTvaDefaut,
-      Value<String?>? description}) {
+      Value<String?>? description,
+      Value<String?>? codeBarres}) {
     return ArticlesCompanion(
       id: id ?? this.id,
       code: code ?? this.code,
@@ -1434,6 +1476,7 @@ class ArticlesCompanion extends UpdateCompanion<Article> {
       actif: actif ?? this.actif,
       tauxTvaDefaut: tauxTvaDefaut ?? this.tauxTvaDefaut,
       description: description ?? this.description,
+      codeBarres: codeBarres ?? this.codeBarres,
     );
   }
 
@@ -1476,6 +1519,9 @@ class ArticlesCompanion extends UpdateCompanion<Article> {
     if (description.present) {
       map['description'] = Variable<String>(description.value);
     }
+    if (codeBarres.present) {
+      map['code_barres'] = Variable<String>(codeBarres.value);
+    }
     return map;
   }
 
@@ -1493,7 +1539,8 @@ class ArticlesCompanion extends UpdateCompanion<Article> {
           ..write('dateCreation: $dateCreation, ')
           ..write('actif: $actif, ')
           ..write('tauxTvaDefaut: $tauxTvaDefaut, ')
-          ..write('description: $description')
+          ..write('description: $description, ')
+          ..write('codeBarres: $codeBarres')
           ..write(')'))
         .toString();
   }
@@ -14916,6 +14963,7 @@ typedef $$ArticlesTableCreateCompanionBuilder = ArticlesCompanion Function({
   Value<bool> actif,
   Value<double> tauxTvaDefaut,
   Value<String?> description,
+  Value<String?> codeBarres,
 });
 typedef $$ArticlesTableUpdateCompanionBuilder = ArticlesCompanion Function({
   Value<int> id,
@@ -14930,6 +14978,7 @@ typedef $$ArticlesTableUpdateCompanionBuilder = ArticlesCompanion Function({
   Value<bool> actif,
   Value<double> tauxTvaDefaut,
   Value<String?> description,
+  Value<String?> codeBarres,
 });
 
 final class $$ArticlesTableReferences
@@ -15113,6 +15162,9 @@ class $$ArticlesTableFilterComposer
 
   ColumnFilters<String> get description => $composableBuilder(
       column: $table.description, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get codeBarres => $composableBuilder(
+      column: $table.codeBarres, builder: (column) => ColumnFilters(column));
 
   $$CategoriesTableFilterComposer get categorieId {
     final $$CategoriesTableFilterComposer composer = $composerBuilder(
@@ -15348,6 +15400,9 @@ class $$ArticlesTableOrderingComposer
   ColumnOrderings<String> get description => $composableBuilder(
       column: $table.description, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get codeBarres => $composableBuilder(
+      column: $table.codeBarres, builder: (column) => ColumnOrderings(column));
+
   $$CategoriesTableOrderingComposer get categorieId {
     final $$CategoriesTableOrderingComposer composer = $composerBuilder(
         composer: this,
@@ -15410,6 +15465,9 @@ class $$ArticlesTableAnnotationComposer
 
   GeneratedColumn<String> get description => $composableBuilder(
       column: $table.description, builder: (column) => column);
+
+  GeneratedColumn<String> get codeBarres => $composableBuilder(
+      column: $table.codeBarres, builder: (column) => column);
 
   $$CategoriesTableAnnotationComposer get categorieId {
     final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
@@ -15644,6 +15702,7 @@ class $$ArticlesTableTableManager extends RootTableManager<
             Value<bool> actif = const Value.absent(),
             Value<double> tauxTvaDefaut = const Value.absent(),
             Value<String?> description = const Value.absent(),
+            Value<String?> codeBarres = const Value.absent(),
           }) =>
               ArticlesCompanion(
             id: id,
@@ -15658,6 +15717,7 @@ class $$ArticlesTableTableManager extends RootTableManager<
             actif: actif,
             tauxTvaDefaut: tauxTvaDefaut,
             description: description,
+            codeBarres: codeBarres,
           ),
           createCompanionCallback: ({
             Value<int> id = const Value.absent(),
@@ -15672,6 +15732,7 @@ class $$ArticlesTableTableManager extends RootTableManager<
             Value<bool> actif = const Value.absent(),
             Value<double> tauxTvaDefaut = const Value.absent(),
             Value<String?> description = const Value.absent(),
+            Value<String?> codeBarres = const Value.absent(),
           }) =>
               ArticlesCompanion.insert(
             id: id,
@@ -15686,6 +15747,7 @@ class $$ArticlesTableTableManager extends RootTableManager<
             actif: actif,
             tauxTvaDefaut: tauxTvaDefaut,
             description: description,
+            codeBarres: codeBarres,
           ),
           withReferenceMapper: (p0) => p0
               .map((e) =>

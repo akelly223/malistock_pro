@@ -38,6 +38,11 @@ class Articles extends Table {
 
   /// Description libre optionnelle (notes, détails produit...).
   TextColumn get description => text().nullable()();
+
+  /// Code-barres / ISBN lu par la douchette, stocké normalisé (chiffres
+  /// seuls, voir `normaliserCodeBarres`). Unicité garantie par l'index
+  /// partiel `ux_articles_code_barres` (créé dans les migrations).
+  TextColumn get codeBarres => text().nullable()();
 }
 
 /// Table de répartition du stock par magasin.

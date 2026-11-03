@@ -17,7 +17,11 @@ import 'providers/article_provider.dart';
 class ArticleFormScreen extends ConsumerStatefulWidget {
   final int? articleId;
 
-  const ArticleFormScreen({super.key, this.articleId});
+  /// ISBN / code-barres pré-rempli à la création (scan d'un code inconnu
+  /// depuis la liste des articles).
+  final String? codeBarresInitial;
+
+  const ArticleFormScreen({super.key, this.articleId, this.codeBarresInitial});
 
   @override
   ConsumerState<ArticleFormScreen> createState() => _ArticleFormScreenState();
@@ -31,6 +35,8 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
   final _prixVenteController = TextEditingController();
   final _stockMinimumController = TextEditingController();
   final _descriptionController = TextEditingController();
+  late final _codeBarresController =
+      TextEditingController(text: widget.codeBarresInitial);
   int? _categorieId;
   bool _isLoading = false;
   bool _isInitialised = false;
@@ -53,6 +59,7 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
     _prixVenteController.dispose();
     _stockMinimumController.dispose();
     _descriptionController.dispose();
+    _codeBarresController.dispose();
     super.dispose();
   }
 
@@ -69,6 +76,7 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
         _prixVenteController.text = article.prixVente.toStringAsFixed(0);
         _stockMinimumController.text = article.stockMinimum.toStringAsFixed(0);
         _descriptionController.text = article.description ?? '';
+        _codeBarresController.text = article.codeBarres ?? '';
         _categorieId = article.categorieId;
         _isInitialised = true;
       });
@@ -120,6 +128,7 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
           dateCreation: _articleExistant!.dateCreation,
           actif: true,
           description: description,
+          codeBarres: _codeBarresController.text,
         ));
       } else {
         await repo.createArticle(
@@ -130,6 +139,7 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
           prixVente: prixVente,
           stockMinimum: stockMinimum,
           description: description,
+          codeBarres: _codeBarresController.text,
         );
       }
       ref.invalidate(articlesListProvider);
@@ -264,6 +274,16 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
                           validator: (v) => (v == null || v.trim().isEmpty)
                               ? 'Code requis'
                               : null,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: AppTextField(
+                          label: 'Code-barres / ISBN',
+                          controller: _codeBarresController,
+                          hint: "Scannez le livre ou tapez l'ISBN",
+                          prefixIcon: Icons.qr_code_scanner_rounded,
+                          enabled: !modeLectureSeule,
                         ),
                       ),
                     ],

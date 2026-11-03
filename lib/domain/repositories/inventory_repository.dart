@@ -31,6 +31,17 @@ abstract class InventoryRepository {
     String? observation,
   });
 
+  /// Comptage au scan douchette : ajoute [pas] au stock physique de la
+  /// ligne de [articleId] (null compté comme 0) et recalcule l'écart.
+  /// Retourne la ligne mise à jour, ou null si l'article ne fait pas
+  /// partie de cet inventaire. Lève une exception si l'inventaire n'est
+  /// plus en cours.
+  Future<InventoryLineEntity?> incrementerComptage({
+    required int inventoryId,
+    required int articleId,
+    double pas = 1,
+  });
+
   /// Verrouille l'inventaire, met à jour le stock des articles en
   /// écart et enregistre un mouvement de stock "inventaire" par
   /// article corrigé (historique).

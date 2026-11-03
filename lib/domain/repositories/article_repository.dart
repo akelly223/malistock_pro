@@ -12,10 +12,28 @@ enum SuppressionArticleResult {
   archive,
 }
 
+/// Levée à la création/modification quand le code-barres saisi appartient
+/// déjà à un autre article (un scan doit désigner un seul article).
+class CodeBarresDejaUtiliseException implements Exception {
+  final String codeBarres;
+  final String articleNom;
+
+  const CodeBarresDejaUtiliseException(this.codeBarres, this.articleNom);
+
+  @override
+  String toString() =>
+      'Ce code-barres ($codeBarres) est déjà utilisé par « $articleNom ».';
+}
+
 abstract class ArticleRepository {
   Future<List<ArticleEntity>> getAllArticles();
   Future<ArticleEntity?> getArticleById(int id);
   Future<ArticleEntity?> getArticleByCode(String code);
+
+  /// Article actif correspondant à un scan douchette (ou un code tapé puis
+  /// Entrée) : code-barres/ISBN d'abord, puis code article exact. Null si
+  /// rien ne correspond.
+  Future<ArticleEntity?> trouverParScan(String saisie);
   Future<List<ArticleEntity>> searchArticles(String query);
   Future<List<ArticleEntity>> getLowStockArticles();
 
@@ -31,7 +49,11 @@ abstract class ArticleRepository {
     required double prixVente,
     required double stockMinimum,
     String? description,
+    String? codeBarres,
   });
+
+  /// Lève [CodeBarresDejaUtiliseException] si [ArticleEntity.codeBarres]
+  /// appartient à un autre article.
   Future<void> updateArticle(ArticleEntity article);
 
   /// Propose le prochain code article disponible (ex: ART-0001), en

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import '../local/database.dart';
 import '../local/tables/articles_table.dart';
 import '../local/tables/categories_table.dart';
+import '../../core/utils/barcode_utils.dart';
 import '../../domain/entities/article.dart';
 import '../../domain/entities/category.dart';
 import '../../domain/repositories/article_repository.dart';
@@ -37,6 +38,7 @@ class ArticleRepositoryImpl implements ArticleRepository {
       actif: a.actif,
       tauxTvaDefaut: a.tauxTvaDefaut,
       description: a.description,
+      codeBarres: a.codeBarres,
     );
   }
 
@@ -59,6 +61,7 @@ class ArticleRepositoryImpl implements ArticleRepository {
               actif: a.actif,
               tauxTvaDefaut: a.tauxTvaDefaut,
               description: a.description,
+              codeBarres: a.codeBarres,
             ))
         .toList();
   }
@@ -84,6 +87,29 @@ class ArticleRepositoryImpl implements ArticleRepository {
   }
 
   @override
+  Future<ArticleEntity?> trouverParScan(String saisie) async {
+    final code = saisie.trim();
+    final codeBarres = canoniserCodeBarres(code);
+    if (codeBarres == null) return null;
+    final a = await db.articlesDao
+        .trouverParScan(codeBarres: codeBarres, code: code);
+    if (a == null) return null;
+    return _toEntity(a);
+  }
+
+  /// Vérifie que [codeBarres] (canonique) n'est porté par aucun autre
+  /// article que [articleId] — message clair plutôt qu'une erreur
+  /// d'unicité SQLite brute.
+  Future<void> _verifierCodeBarresLibre(String? codeBarres,
+      {int? articleId}) async {
+    if (codeBarres == null) return;
+    final existant = await db.articlesDao.getArticleByCodeBarres(codeBarres);
+    if (existant != null && existant.id != articleId) {
+      throw CodeBarresDejaUtiliseException(codeBarres, existant.nom);
+    }
+  }
+
+  @override
   Future<List<ArticleEntity>> searchArticles(String query) async {
     final articles = await db.articlesDao.searchArticles(query);
     return _toEntities(articles);
@@ -104,7 +130,10 @@ class ArticleRepositoryImpl implements ArticleRepository {
     required double prixVente,
     required double stockMinimum,
     String? description,
-  }) {
+    String? codeBarres,
+  }) async {
+    final codeBarresCanonique = canoniserCodeBarres(codeBarres);
+    await _verifierCodeBarresLibre(codeBarresCanonique);
     return db.articlesDao.createArticle(ArticlesCompanion.insert(
       code: code,
       nom: nom,
@@ -113,11 +142,14 @@ class ArticleRepositoryImpl implements ArticleRepository {
       prixVente: prixVente,
       stockMinimum: Value(stockMinimum),
       description: Value(description),
+      codeBarres: Value(codeBarresCanonique),
     ));
   }
 
   @override
   Future<void> updateArticle(ArticleEntity article) async {
+    final codeBarresCanonique = canoniserCodeBarres(article.codeBarres);
+    await _verifierCodeBarresLibre(codeBarresCanonique, articleId: article.id);
     await db.articlesDao.updateArticle(Article(
       id: article.id,
       code: article.code,
@@ -131,6 +163,7 @@ class ArticleRepositoryImpl implements ArticleRepository {
       actif: article.actif,
       tauxTvaDefaut: 18,
       description: article.description,
+      codeBarres: codeBarresCanonique,
     ));
   }
 

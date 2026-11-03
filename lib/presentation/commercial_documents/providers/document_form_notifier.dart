@@ -210,7 +210,22 @@ class DocumentFormNotifier extends StateNotifier<DocumentFormState> {
   /// [atStart] = true lors d'un ajout par l'utilisateur (nouvel article
   /// → apparaît en haut de la liste). false lors du chargement depuis la
   /// base de données (initState) pour conserver l'ordre original.
-  void ajouterLigne(DocumentLigneInput input, {bool atStart = false}) {
+  ///
+  /// [fusionner] = true (scan douchette) : si l'article est déjà sur une
+  /// ligne, sa quantité est augmentée au lieu d'ajouter une ligne — même
+  /// livre scanné deux fois = quantité 2.
+  void ajouterLigne(DocumentLigneInput input,
+      {bool atStart = false, bool fusionner = false}) {
+    if (fusionner) {
+      final index = state.lignes
+          .indexWhere((l) => l.input.articleId == input.articleId);
+      if (index >= 0) {
+        final existante = state.lignes[index].input;
+        mettreAJourLigne(index,
+            existante.copyWith(quantite: existante.quantite + input.quantite));
+        return;
+      }
+    }
     // Les lignes sont toujours calculées sans TVA : tauxTva forcé à 0
     // car la TVA est désormais gérée au niveau du document.
     final ligneHt = input.copyWith(tauxTva: 0);

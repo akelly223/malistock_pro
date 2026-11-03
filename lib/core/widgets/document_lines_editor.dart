@@ -18,6 +18,14 @@ class DocumentLinesEditor extends StatelessWidget {
   final List<DocumentLigneFormItem> lignes;
   final Future<List<ArticleEntity>> Function(String query) onSearchArticle;
   final void Function(DocumentLigneInput) onAjouter;
+
+  /// Ajout via scan douchette (cumul de quantité). Null : [onAjouter].
+  final void Function(DocumentLigneInput)? onAjouterScan;
+
+  /// Création rapide d'article (ISBN inconnu au scan, ou bouton « Créer
+  /// l'article » de la liste de suggestions). Null : désactivée.
+  final Future<ArticleEntity?> Function(BuildContext, String)?
+      onCreateArticle;
   final void Function(int index, DocumentLigneInput) onMettreAJour;
   final void Function(int index) onSupprimer;
   final bool readOnly;
@@ -31,23 +39,28 @@ class DocumentLinesEditor extends StatelessWidget {
     required this.lignes,
     required this.onSearchArticle,
     required this.onAjouter,
+    this.onAjouterScan,
+    this.onCreateArticle,
     required this.onMettreAJour,
     required this.onSupprimer,
     this.readOnly = false,
     this.articlesRecents = const [],
   });
 
-  void _ajouterArticle(ArticleEntity article) {
-    // TVA maintenant gérée au niveau du document : on force tauxTva = 0.
-    onAjouter(DocumentLigneInput(
-      articleId: article.id,
-      articleCode: article.code,
-      articleNom: article.nom,
-      quantite: 1,
-      prixUnitaireHt: article.prixVente,
-      tauxTva: 0,
-    ));
-  }
+  // TVA maintenant gérée au niveau du document : on force tauxTva = 0.
+  DocumentLigneInput _ligne(ArticleEntity article) => DocumentLigneInput(
+        articleId: article.id,
+        articleCode: article.code,
+        articleNom: article.nom,
+        quantite: 1,
+        prixUnitaireHt: article.prixVente,
+        tauxTva: 0,
+      );
+
+  void _ajouterArticle(ArticleEntity article) => onAjouter(_ligne(article));
+
+  void _ajouterArticleScanne(ArticleEntity article) =>
+      (onAjouterScan ?? onAjouter)(_ligne(article));
 
   @override
   Widget build(BuildContext context) {
@@ -84,6 +97,9 @@ class DocumentLinesEditor extends StatelessWidget {
             label: 'Ajouter un article',
             onSearch: onSearchArticle,
             onSelected: _ajouterArticle,
+            onScanSelected: _ajouterArticleScanne,
+            onCreateArticle: onCreateArticle,
+            autofocus: true,
           ),
           if (articlesRecents.isNotEmpty) ...[
             const SizedBox(height: 10),

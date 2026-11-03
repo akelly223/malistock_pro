@@ -3,9 +3,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../app/providers/repository_providers.dart';
 import '../../app/providers/session_provider.dart';
 import '../../core/permissions/permissions.dart';
 import '../../core/services/catalog_export_service.dart';
+import '../../core/utils/barcode_utils.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../domain/entities/article.dart';
@@ -22,6 +24,63 @@ class ArticlesListScreen extends ConsumerStatefulWidget {
 
 class _ArticlesListScreenState extends ConsumerState<ArticlesListScreen> {
   bool _isExporting = false;
+  final _rechercheController = TextEditingController();
+
+  @override
+  void dispose() {
+    _rechercheController.dispose();
+    super.dispose();
+  }
+
+  /// Entrée dans la recherche (douchette) : ouvre directement la fiche de
+  /// l'article scanné ; ISBN inconnu → propose de le créer.
+  Future<void> _onRechercheValidee(String saisie, bool peutGererCatalogue) async {
+    final texte = saisie.trim();
+    if (texte.isEmpty) return;
+    final article =
+        await ref.read(articleRepositoryProvider).trouverParScan(texte);
+    if (!mounted) return;
+    if (article != null) {
+      _viderRecherche();
+      context.push('/articles/${article.id}/edit');
+      return;
+    }
+    if (!estCodeBarresProbable(texte)) return;
+    final code = canoniserCodeBarres(texte)!;
+    if (!peutGererCatalogue) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Aucun article avec le code-barres $code.')));
+      return;
+    }
+    final creer = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Code-barres inconnu'),
+        content: Text(
+            'Aucun article ne correspond au code-barres $code.\n'
+            'Voulez-vous créer cet article ?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text("Créer l'article"),
+          ),
+        ],
+      ),
+    );
+    if (creer == true && mounted) {
+      _viderRecherche();
+      context.push('/articles/new?codeBarres=$code');
+    }
+  }
+
+  void _viderRecherche() {
+    _rechercheController.clear();
+    ref.read(articleSearchQueryProvider.notifier).state = '';
+  }
 
   Future<void> _exporterCsv(List<ArticleEntity> articles) async {
     setState(() => _isExporting = true);
@@ -99,12 +158,17 @@ class _ArticlesListScreenState extends ConsumerState<ArticlesListScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TextField(
+              controller: _rechercheController,
+              autofocus: true,
               decoration: const InputDecoration(
-                hintText: 'Rechercher un article par nom ou code...',
+                hintText: 'Rechercher par nom, code ou ISBN (ou scannez le livre)...',
                 prefixIcon: Icon(Icons.search),
+                suffixIcon: Icon(Icons.qr_code_scanner_rounded),
               ),
               onChanged: (value) =>
                   ref.read(articleSearchQueryProvider.notifier).state = value,
+              onSubmitted: (value) =>
+                  _onRechercheValidee(value, peutGererCatalogue),
             ),
             const SizedBox(height: 20),
             Expanded(

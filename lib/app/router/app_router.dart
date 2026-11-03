@@ -173,7 +173,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/articles/new',
-            builder: (context, state) => const ArticleFormScreen(),
+            builder: (context, state) => ArticleFormScreen(
+              codeBarresInitial: state.uri.queryParameters['codeBarres'],
+            ),
           ),
           GoRoute(
             path: '/articles/import',

@@ -470,6 +470,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
                         .searchArticles(query),
                     onSelected: _ajouterArticle,
                     onCreateArticle: _ouvrirCreationArticle,
+                    autofocus: true,
                   ),
                   const SizedBox(height: 20),
                   Expanded(

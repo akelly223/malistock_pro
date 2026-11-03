@@ -9,6 +9,7 @@ import '../../app/theme/app_colors.dart';
 import '../../core/permissions/permissions.dart';
 import '../../domain/entities/article.dart';
 import '../../presentation/articles/providers/article_provider.dart';
+import '../utils/barcode_utils.dart';
 import 'app_button.dart';
 import 'app_text_field.dart';
 import 'category_quick_create.dart';
@@ -32,10 +33,16 @@ class ArticleQuickCreateDialog extends ConsumerStatefulWidget {
   /// par la création de l'article.
   final String? magasinContexte;
 
+  /// Code-barres / ISBN pré-rempli (scan d'un code inconnu). Si absent et
+  /// que [nomInitial] ressemble à un code-barres, celui-ci est utilisé à
+  /// la place de la désignation.
+  final String? codeBarresInitial;
+
   const ArticleQuickCreateDialog({
     super.key,
     this.nomInitial,
     this.magasinContexte,
+    this.codeBarresInitial,
   });
 
   /// Ouvre le dialog et retourne l'article créé, ou null si annulé.
@@ -43,6 +50,7 @@ class ArticleQuickCreateDialog extends ConsumerStatefulWidget {
     BuildContext context, {
     String? nomInitial,
     String? magasinContexte,
+    String? codeBarresInitial,
   }) {
     return showDialog<ArticleEntity>(
       context: context,
@@ -50,6 +58,7 @@ class ArticleQuickCreateDialog extends ConsumerStatefulWidget {
       builder: (_) => ArticleQuickCreateDialog(
         nomInitial: nomInitial,
         magasinContexte: magasinContexte,
+        codeBarresInitial: codeBarresInitial,
       ),
     );
   }
@@ -68,6 +77,7 @@ class _ArticleQuickCreateDialogState
   final _prixVenteController = TextEditingController();
   final _stockMinimumController = TextEditingController(text: '0');
   final _descriptionController = TextEditingController();
+  final _codeBarresController = TextEditingController();
   int? _categorieId;
   bool _isLoading = false;
   String? _erreur;
@@ -75,7 +85,16 @@ class _ArticleQuickCreateDialogState
   @override
   void initState() {
     super.initState();
-    _nomController.text = widget.nomInitial ?? '';
+    final nomInitial = widget.nomInitial ?? '';
+    if (widget.codeBarresInitial != null) {
+      _codeBarresController.text = widget.codeBarresInitial!;
+      _nomController.text = nomInitial;
+    } else if (estCodeBarresProbable(nomInitial)) {
+      // Texte venu d'un scan : c'est un ISBN, pas une désignation.
+      _codeBarresController.text = canoniserCodeBarres(nomInitial) ?? '';
+    } else {
+      _nomController.text = nomInitial;
+    }
     _genererCode();
   }
 
@@ -96,6 +115,7 @@ class _ArticleQuickCreateDialogState
     _prixVenteController.dispose();
     _stockMinimumController.dispose();
     _descriptionController.dispose();
+    _codeBarresController.dispose();
     super.dispose();
   }
 
@@ -133,6 +153,7 @@ class _ArticleQuickCreateDialogState
         prixVente: prixVente,
         stockMinimum: stockMinimum,
         description: description,
+        codeBarres: _codeBarresController.text,
       );
       final nouvelArticle = await repo.getArticleById(id);
       if (!mounted) return;
@@ -216,6 +237,13 @@ class _ArticleQuickCreateDialogState
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 16),
+                AppTextField(
+                  label: 'Code-barres / ISBN (optionnel)',
+                  controller: _codeBarresController,
+                  hint: 'Scannez ou tapez ex: 9782070612758',
+                  prefixIcon: Icons.qr_code_scanner_rounded,
                 ),
                 const SizedBox(height: 16),
                 categoriesAsync.when(
