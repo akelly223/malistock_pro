@@ -2,7 +2,7 @@
 
 Ce dossier contient tout ce qu'il faut pour transformer le projet
 Flutter en un véritable installateur Windows professionnel
-(StockMali_Setup.exe).
+(MaliStock Pro <version>.exe).
 
 ## Fichiers de ce dossier
 

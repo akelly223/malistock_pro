@@ -6,12 +6,33 @@
 ; (voir installer/PROCEDURE_BUILD.md pour les étapes complètes).
 ;
 ; Ouvrir ce fichier dans Inno Setup Compiler, puis Build > Compile
-; (ou F9), produit dist\MaliStock_Setup.exe
+; (ou F9), produit dist\MaliStock Pro <version>.exe
 ; ============================================================
 
 #define MyAppName "MaliStock Pro"
 #define MyAppShortName "MaliStock Pro"
-#define MyAppVersion "3.6.0"
+; Version lue dans pubspec.yaml (ligne "version: 3.6.0+6", sans le
+; numéro après le +) : le nom du Setup.exe suit donc tout seul chaque
+; changement de version, sans recopie à la main ici.
+#define Pubspec FileOpen(AddBackslash(SourcePath) + "..\pubspec.yaml")
+#define public MyAppVersion ""
+#define Ligne ""
+#sub LirePubspec
+  #define Ligne = Trim(FileRead(Pubspec))
+  #if Copy(Ligne, 1, 8) == "version:"
+    #define public MyAppVersion Trim(Copy(Ligne, 9))
+    #if Pos("+", MyAppVersion) > 0
+      #define public MyAppVersion Copy(MyAppVersion, 1, Pos("+", MyAppVersion) - 1)
+    #endif
+  #endif
+#endsub
+#for {0; Pubspec && !FileEof(Pubspec); 0} LirePubspec
+#if Pubspec
+  #expr FileClose(Pubspec)
+#endif
+#if MyAppVersion == ""
+  #error Version introuvable dans pubspec.yaml
+#endif
 #define MyAppPublisher "MALI_CODE CENTER"
 #define MyAppExeName "malistock_pro.exe"
 ; Association du format de fichier de données .mstk (voir [Registry]
@@ -43,7 +64,7 @@ DefaultDirName={autopf}\{#MyAppShortName}
 DefaultGroupName={#MyAppShortName}
 ; Dossier de sortie du Setup.exe généré.
 OutputDir=..\dist
-OutputBaseFilename={#MyAppShortName}_Setup
+OutputBaseFilename={#MyAppShortName} {#MyAppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 ; Setup.exe lui-même nécessite des droits admin (installation dans

@@ -1,12 +1,12 @@
-CONTRAT DE LICENCE D'UTILISATION
+﻿CONTRAT DE LICENCE D'UTILISATION
 
-StockMali
+MaliStock Pro
 
 Copyright © MALI_CODE CENTER. Tous droits réservés.
 
 ---
 
-Merci d'avoir choisi StockMali, une solution conçue pour accompagner
+Merci d'avoir choisi MaliStock Pro, une solution conçue pour accompagner
 les commerçants, libraires, grossistes et détaillants dans la gestion
 quotidienne de leurs activités.
 
@@ -15,7 +15,7 @@ conditions suivantes :
 
 1. OBJET DE LA LICENCE
 
-Cette licence vous accorde un droit d'utilisation du logiciel StockMali
+Cette licence vous accorde un droit d'utilisation du logiciel MaliStock Pro
 pour les besoins internes de votre activité commerciale.
 
 Le logiciel permet notamment :
@@ -28,7 +28,7 @@ Le logiciel permet notamment :
 
 2. PROPRIÉTÉ INTELLECTUELLE
 
-Le logiciel StockMali est développé et édité par MALI_CODE CENTER.
+Le logiciel MaliStock Pro est développé et édité par MALI_CODE CENTER.
 Le logiciel, son interface, son code source, sa documentation, son logo
 et ses éléments graphiques sont protégés par les lois relatives à la
 propriété intellectuelle.

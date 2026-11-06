@@ -88,7 +88,7 @@ le script), ajuste ce chemin.
 3. Si tout se passe bien, tu obtiens :
 
 ```
-dist\StockMali_Setup.exe
+dist\MaliStock Pro <version>.exe
 ```
 
 C'est ce fichier unique que tu donnes au commerçant — plus besoin de
@@ -109,7 +109,7 @@ lui transmettre le dossier `Release` complet.
 (idéalement une machine "propre", sans le projet de développement
 installé, pour simuler la machine du commerçant) :
 
-1. Lance `StockMali_Setup.exe`
+1. Lance `MaliStock Pro <version>.exe`
 2. Vérifie l'installation complète (voir checklist de déploiement
    ci-dessous)
 3. Lance l'application depuis le raccourci créé
@@ -125,7 +125,7 @@ installé, pour simuler la machine du commerçant) :
 
 Pour livrer une nouvelle version :
 
-1. Incrémente `#define MyAppVersion "1.0.1"` (ou suivant) dans `setup.iss`
+1. Incrémente la ligne `version:` de `pubspec.yaml` et `version` dans `lib/core/constants/app_identity.dart`
 2. Refais les étapes 1 et 4 (pas besoin de réinstaller Inno Setup)
 3. Le nouveau Setup.exe peut être installé par-dessus l'ancienne
    version sans perte de données (le dossier Documents n'est jamais
