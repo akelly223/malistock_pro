@@ -13,7 +13,14 @@ import '../../../core/import/import_field.dart';
 import '../../../core/import/import_result.dart';
 import '../../../core/import/parsed_file.dart';
 
-enum WizardStep { fileSelection, columnMapping, preview, summary, importing, result }
+enum WizardStep {
+  fileSelection,
+  columnMapping,
+  preview,
+  summary,
+  importing,
+  result
+}
 
 // ── State ──────────────────────────────────────────────────────────────────────
 
@@ -177,10 +184,10 @@ class ImportWizardNotifier
         return;
       }
 
-      final autoMappings = ColumnDetector.detect(
-        parsed.headers,
-        _config.availableFields,
-      );
+      final autoMappings = parsed.sansEntete
+          ? ColumnDetector.detectSansEntete(
+              parsed.rows, _config.availableFields)
+          : ColumnDetector.detect(parsed.headers, _config.availableFields);
 
       state = state.copyWith(
         isLoading: false,
@@ -216,8 +223,7 @@ class ImportWizardNotifier
   }
 
   bool get mappingValid {
-    final mapped =
-        state.columnMappings.values.whereType<ImportField>().toSet();
+    final mapped = state.columnMappings.values.whereType<ImportField>().toSet();
     return _config.requiredFields.every(mapped.contains);
   }
 
@@ -273,8 +279,7 @@ class ImportWizardNotifier
   void setImporterAvecStock(bool v) =>
       state = state.copyWith(importerAvecStock: v);
 
-  void setSelectedStore(int? id) =>
-      state = state.copyWith(selectedStoreId: id);
+  void setSelectedStore(int? id) => state = state.copyWith(selectedStoreId: id);
 
   // ── Étape 5 : import ────────────────────────────────────────────────────────
 
@@ -295,9 +300,10 @@ class ImportWizardNotifier
       final result = await executor.execute(
         rows: state.mappedRows,
         globalStrategy: state.globalStrategy,
-        strategyPerItem: state.globalStrategy == DuplicateStrategy.demanderChaque
-            ? state.strategyPerItem
-            : null,
+        strategyPerItem:
+            state.globalStrategy == DuplicateStrategy.demanderChaque
+                ? state.strategyPerItem
+                : null,
         targetStoreId: state.selectedStoreId,
         onProgress: (done, total) {
           state = state.copyWith(

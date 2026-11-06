@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:excel/excel.dart';
 import 'package:path/path.dart' as p;
+import 'import_field.dart';
 import 'parsed_file.dart';
 
 /// Point d'entrée unique : parse n'importe quel fichier supporté
@@ -19,8 +20,11 @@ abstract final class FileParser {
   // ── CSV / TXT ─────────────────────────────────────────────────────────────
 
   static Future<ParsedFile> _parseCsvTxt(String filePath, String name) async {
-    final content = await _readText(filePath);
+    final content = (await _readText(filePath)).replaceFirst('\uFEFF', '');
     final lines = content.split(RegExp(r'\r?\n'));
+
+    final largeurFixe = _parseLargeurFixe(lines, name);
+    if (largeurFixe != null) return largeurFixe;
 
     List<String>? headers;
     final rows = <List<String>>[];
@@ -48,6 +52,86 @@ abstract final class FileParser {
       headers: headers ?? [],
       rows: rows,
     );
+  }
+
+  // ── Colonnes alignées (exports Sage et logiciels comptables) ──────────────
+
+  /// Lit un fichier sans séparateur dont les colonnes sont alignées par
+  /// des espaces, souvent sans ligne de titres malgré l'extension .csv.
+  /// Retourne null si le fichier n'a pas cette forme.
+  static ParsedFile? _parseLargeurFixe(List<String> lines, String name) {
+    final lignes =
+        lines.map((l) => l.trimRight()).where((l) => l.isNotEmpty).toList();
+    if (lignes.length < 2) return null;
+
+    final avecSeparateur =
+        lignes.where((l) => l.contains(RegExp(r'[\t;,]'))).length;
+    if (avecSeparateur * 2 >= lignes.length) return null;
+
+    final colonnes = _detecterColonnes(lignes);
+    if (colonnes.length < 2) return null;
+
+    final cellules = lignes.map((ligne) {
+      return colonnes.map((c) {
+        if (c.$1 >= ligne.length) return '';
+        final fin = c.$2 < ligne.length ? c.$2 : ligne.length;
+        return ligne.substring(c.$1, fin).trim();
+      }).toList();
+    }).toList();
+
+    if (_estLigneDeTitres(cellules.first)) {
+      return ParsedFile(
+        fileName: name,
+        headers: cellules.first,
+        rows: cellules.sublist(1),
+      );
+    }
+
+    return ParsedFile(
+      fileName: name,
+      headers: List.generate(colonnes.length, (i) => 'Colonne ${i + 1}'),
+      rows: cellules,
+      sansEntete: true,
+    );
+  }
+
+  /// Une colonne est un bloc de positions remplies sur au moins une ligne ;
+  /// deux colonnes sont séparées par au moins 2 positions vides sur TOUTES
+  /// les lignes (un seul espace peut être celui d'un nom composé).
+  static List<(int, int)> _detecterColonnes(List<String> lignes) {
+    final largeur = lignes.map((l) => l.length).reduce((a, b) => a > b ? a : b);
+    final occupee = List<bool>.filled(largeur, false);
+    for (final ligne in lignes) {
+      for (int i = 0; i < ligne.length; i++) {
+        if (ligne[i] != ' ') occupee[i] = true;
+      }
+    }
+
+    final colonnes = <(int, int)>[];
+    int? debut;
+    int finBloc = 0;
+    for (int i = 0; i < largeur; i++) {
+      if (!occupee[i]) continue;
+      if (debut == null) {
+        debut = i;
+      } else if (i - finBloc >= 2) {
+        colonnes.add((debut, finBloc));
+        debut = i;
+      }
+      finBloc = i + 1;
+    }
+    if (debut != null) colonnes.add((debut, finBloc));
+    return colonnes;
+  }
+
+  /// Il faut au moins deux titres connus : un code comme « PA » seul ne
+  /// suffit pas à faire d'une ligne de données une ligne de titres.
+  static bool _estLigneDeTitres(List<String> cellules) {
+    final titres = cellules
+        .map(normalizeForDetection)
+        .where((c) => importFieldMeta.values.any((m) => m.aliases.contains(c)))
+        .length;
+    return titres >= 2;
   }
 
   static List<String> _splitLine(String line) {
