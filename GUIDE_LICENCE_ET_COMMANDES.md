@@ -154,9 +154,9 @@ dart run build_runner watch --delete-conflicting-outputs
 
 | Fichier | Ligne |
 |---|---|
-| `pubspec.yaml` | `version: 3.6.0+6` (le nombre après `+` augmente de 1 à chaque version) |
-| `lib/core/constants/app_identity.dart` | `static const String version = '3.6.0';` |
-| `installer/setup.iss` | `#define MyAppVersion "3.6.0"` |
+| `pubspec.yaml` | `version: 3.6.1+6` (le nombre après `+` augmente de 1 à chaque version) |
+| `lib/core/constants/app_identity.dart` | `static const String version = '3.6.1';` |
+| `installer/setup.iss` | Rien à changer : la version est lue dans `pubspec.yaml` et donne le nom du fichier |
 
 **2. Construire l'application** (build propre, mode release) :
 
