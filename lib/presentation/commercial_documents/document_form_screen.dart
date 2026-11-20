@@ -7,7 +7,9 @@ import 'package:go_router/go_router.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_text_styles.dart';
 import '../../app/providers/repository_providers.dart';
+import '../../app/providers/stock_invalidation.dart';
 import '../../core/services/draft_service.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/article_quick_create_dialog.dart';
 import '../../core/widgets/document_header_form.dart';
@@ -38,8 +40,7 @@ class DocumentFormScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<DocumentFormScreen> createState() =>
-      _DocumentFormScreenState();
+  ConsumerState<DocumentFormScreen> createState() => _DocumentFormScreenState();
 }
 
 class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
@@ -72,11 +73,15 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
         notifier.setNotes(doc.notes);
         notifier.setReferenceExterne(doc.referenceExterne);
         notifier.setConditionsReglement(doc.conditionsReglement);
+        // Vente validée non comptabilisée : on la modifie en réajustant
+        // stock et paiement (voir CommercialDocumentRepository.modifierVente).
+        if (doc.estVenteModifiable) {
+          notifier.setMontantDejaPaye(doc.montantPaye);
+        }
 
         // Récupérer le taux TVA depuis la première ligne (toutes les lignes
         // partagent le même taux depuis la V3).
-        final tvaTaux =
-            doc.lignes.isNotEmpty ? doc.lignes.first.tauxTva : 0.0;
+        final tvaTaux = doc.lignes.isNotEmpty ? doc.lignes.first.tauxTva : 0.0;
         if (tvaTaux > 0) {
           notifier.setTvaGlobale(tvaTaux);
           notifier.setAppliquerTva(true);
@@ -134,7 +139,9 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
           _draftService.supprimerDocument(_draftType);
           return;
         }
-        if (!_estSoumis && widget.documentId == null && next.lignes.isNotEmpty) {
+        if (!_estSoumis &&
+            widget.documentId == null &&
+            next.lignes.isNotEmpty) {
           _planifierSauvegarde(next);
         }
       },
@@ -217,9 +224,24 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
       if (next.documentCreeeId != null &&
           prev?.documentCreeeId != next.documentCreeeId) {
         _invaliderTout(next.documentCreeeId!);
+        if (next.estModificationVente) {
+          invalidateStockDependentProviders(ref);
+          final aRendre = next.montantARendre;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 8),
+              content: Text(aRendre > 0
+                  ? 'Vente modifiée — rendre '
+                      '${CurrencyFormatter.format(aRendre)} au client'
+                  : 'Vente modifiée'),
+              backgroundColor:
+                  aRendre > 0 ? AppColors.warning : AppColors.success,
+            ),
+          );
+        }
         if (widget.documentId == null) {
-          context.pushReplacement(
-              '${widget.routePrefix}/${next.documentCreeeId}');
+          context
+              .pushReplacement('${widget.routePrefix}/${next.documentCreeeId}');
         } else {
           if (context.canPop()) context.pop();
         }
@@ -227,8 +249,7 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
       if (next.error != null && prev?.error != next.error) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text(next.error!),
-              backgroundColor: AppColors.danger),
+              content: Text(next.error!), backgroundColor: AppColors.danger),
         );
       }
     });
@@ -277,10 +298,9 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
             DocumentLinesEditor(
               lignes: formState.lignes,
               onSearchArticle: _chercherArticles,
-              onAjouter: (input) =>
-                  notifier.ajouterLigne(input, atStart: true),
-              onAjouterScan: (input) => notifier.ajouterLigne(input,
-                  atStart: true, fusionner: true),
+              onAjouter: (input) => notifier.ajouterLigne(input, atStart: true),
+              onAjouterScan: (input) =>
+                  notifier.ajouterLigne(input, atStart: true, fusionner: true),
               onCreateArticle: (context, texteSaisi) =>
                   ArticleQuickCreateDialog.show(context,
                       nomInitial: texteSaisi),
@@ -306,6 +326,13 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
               onAppliquerTvaChanged: notifier.setAppliquerTva,
               onTvaChanged: notifier.setTvaGlobale,
             ),
+            if (formState.estModificationVente) ...[
+              const SizedBox(height: 24),
+              _RecapPaiementModification(
+                dejaPaye: formState.montantDejaPaye!,
+                nouveauTotal: formState.totalTtc,
+              ),
+            ],
             if (formState.estVenteComptoirDirecte) ...[
               const SizedBox(height: 24),
               SalePaymentSection(
@@ -351,4 +378,77 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
       ),
     );
   }
+}
+
+/// Encadré affiché pendant la modification d'une vente validée : rappelle
+/// ce que le client a déjà payé et indique, en direct, s'il faut lui rendre
+/// de l'argent ou s'il reste à payer.
+class _RecapPaiementModification extends StatelessWidget {
+  final double dejaPaye;
+  final double nouveauTotal;
+
+  const _RecapPaiementModification({
+    required this.dejaPaye,
+    required this.nouveauTotal,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final difference = dejaPaye - nouveauTotal;
+    final aRendre = difference > 0.01;
+    final resteAPayer = difference < -0.01;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Paiement', style: AppTextStyles.h3),
+          const SizedBox(height: 12),
+          _ligne('Déjà payé par le client', dejaPaye),
+          const SizedBox(height: 6),
+          _ligne('Nouveau total', nouveauTotal),
+          if (aRendre || resteAPayer) ...[
+            const Divider(height: 20, color: AppColors.border),
+            _ligne(
+              aRendre ? 'À rendre au client' : 'Reste à payer',
+              difference.abs(),
+              couleur: aRendre ? AppColors.warning : AppColors.danger,
+            ),
+          ],
+          if (resteAPayer) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Le reste pourra être encaissé depuis la facture '
+              '(bouton Paiement).',
+              style: AppTextStyles.caption,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _ligne(String libelle, double montant, {Color? couleur}) => Row(
+        children: [
+          Expanded(
+            child: Text(
+              libelle,
+              style: couleur == null
+                  ? AppTextStyles.body
+                  : AppTextStyles.bodyBold.copyWith(color: couleur),
+            ),
+          ),
+          Text(
+            CurrencyFormatter.format(montant),
+            style: AppTextStyles.bodyBold
+                .copyWith(color: couleur ?? AppColors.textPrimary),
+          ),
+        ],
+      );
 }

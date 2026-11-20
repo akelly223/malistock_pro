@@ -66,8 +66,7 @@ class CommercialDocumentsDao extends DatabaseAccessor<AppDatabase>
             ..orderBy([(p) => OrderingTerm.asc(p.datePaiement)]))
           .get();
 
-  Future<List<DocumentHistoryRecord>> getHistoriqueDuDocument(
-          int documentId) =>
+  Future<List<DocumentHistoryRecord>> getHistoriqueDuDocument(int documentId) =>
       (select(documentHistories)
             ..where((h) => h.documentId.equals(documentId))
             ..orderBy([(h) => OrderingTerm.desc(h.dateAction)]))
@@ -138,6 +137,29 @@ class CommercialDocumentsDao extends DatabaseAccessor<AppDatabase>
         totalHt: Value(totalHt),
         totalTva: Value(totalTva),
         totalTtc: Value(totalTtc),
+        dateModification: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// Met à jour les champs d'en-tête modifiables d'une vente (client,
+  /// remise, notes, référence, conditions). Ne touche ni au numéro, ni au
+  /// type, ni au statut, ni aux montants.
+  Future<void> mettreAJourEntete(
+    int id, {
+    required int? clientId,
+    required double remiseGlobalePct,
+    required String? notes,
+    required String? referenceExterne,
+    required String? conditionsReglement,
+  }) async {
+    await (update(commercialDocuments)..where((d) => d.id.equals(id))).write(
+      CommercialDocumentsCompanion(
+        clientId: Value(clientId),
+        remiseGlobalePct: Value(remiseGlobalePct),
+        notes: Value(notes),
+        referenceExterne: Value(referenceExterne),
+        conditionsReglement: Value(conditionsReglement),
         dateModification: Value(DateTime.now()),
       ),
     );

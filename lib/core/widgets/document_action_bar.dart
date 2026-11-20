@@ -49,7 +49,8 @@ class DocumentActionBar extends StatelessWidget {
       child: Row(
         children: [
           // ── Actions primaires (gauche) ────────────────────────────────
-          if (estBrouillon && onEditer != null)
+          // Brouillon, ou vente validée pas encore comptabilisée.
+          if ((estBrouillon || document.estVenteModifiable) && onEditer != null)
             _Action(
               label: 'Modifier',
               icon: Icons.edit_outlined,
@@ -74,8 +75,7 @@ class DocumentActionBar extends StatelessWidget {
                   child: _Action(
                     label: 'Créer ${cible.libelle}',
                     icon: Icons.swap_horiz_rounded,
-                    onPressed:
-                        isLoading ? null : () => onTransformer!(cible),
+                    onPressed: isLoading ? null : () => onTransformer!(cible),
                   ),
                 )),
 

@@ -161,4 +161,13 @@ class DocumentEntity {
   bool get estPaye => statutPaiement == 'paye';
   bool get estModifiable => statut.estModifiable;
   bool get estAnnule => statut == DocumentStatut.annule;
+
+  /// Vente comptoir validée mais pas encore comptabilisée : on peut encore
+  /// ajouter/retirer des articles ou changer les quantités (le stock et le
+  /// montant payé sont réajustés). Exclut les factures issues d'un BL, dont
+  /// le stock dépend du BL et non de la facture.
+  bool get estVenteModifiable =>
+      type == DocumentType.facture &&
+      statut == DocumentStatut.valide &&
+      parentDocumentId == null;
 }

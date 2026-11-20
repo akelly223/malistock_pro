@@ -61,6 +61,21 @@ abstract class CommercialDocumentRepository {
   Future<void> annuler(int id,
       {required int userId, required String userNom, required String motif});
 
+  /// Modifie une vente validée mais pas encore comptabilisée
+  /// ([DocumentEntity.estVenteModifiable]) : remplace ses lignes et son
+  /// en-tête, réajuste le stock article par article (différence seulement)
+  /// et ramène le montant payé au nouveau total s'il le dépasse.
+  ///
+  /// Retourne le montant à rendre au client (0 si rien à rendre).
+  /// Lève DocumentVerrouillException si la vente n'est plus modifiable,
+  /// StockInsuffisantException si une quantité ajoutée dépasse le stock.
+  Future<double> modifierVente(
+    int docId,
+    DocumentInput input, {
+    required int userId,
+    required String userNom,
+  });
+
   /// Comptabilise une facture validée (facture → facture_comptabilisee).
   Future<void> comptabiliser(int id,
       {required int userId, required String userNom});

@@ -10,8 +10,7 @@ import '../../core/services/tva_calculation_service.dart';
 import '../../core/services/stock_impact_service.dart';
 import '../../core/services/document_transformation_service.dart';
 
-class CommercialDocumentRepositoryImpl
-    implements CommercialDocumentRepository {
+class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
   final AppDatabase _db;
   final _tva = const TVACalculationService();
   final _transformRules = const DocumentTransformationService();
@@ -134,13 +133,12 @@ class CommercialDocumentRepositoryImpl
     List<DocumentLigneInput> lignes,
     double remiseGlobalePct,
   ) {
-    final totauxLignes =
-        lignes.map((l) => _tva.calculerLigne(
-              quantite: l.quantite,
-              prixUnitaireHt: l.prixUnitaireHt,
-              tauxTva: l.tauxTva,
-              remiseLignePct: l.remiseLignePct,
-            ));
+    final totauxLignes = lignes.map((l) => _tva.calculerLigne(
+          quantite: l.quantite,
+          prixUnitaireHt: l.prixUnitaireHt,
+          tauxTva: l.tauxTva,
+          remiseLignePct: l.remiseLignePct,
+        ));
     final doc = _tva.calculerDocument(
       lignes: totauxLignes.toList(),
       remiseGlobalePct: remiseGlobalePct,
@@ -175,7 +173,9 @@ class CommercialDocumentRepositoryImpl
   Future<List<DocumentEntity>> getParType(DocumentType type) async {
     final rows = await _db.commercialDocumentsDao.getParType(type.code);
     final result = <DocumentEntity>[];
-    for (final r in rows) { result.add(await _toEntity(r)); }
+    for (final r in rows) {
+      result.add(await _toEntity(r));
+    }
     return result;
   }
 
@@ -183,7 +183,9 @@ class CommercialDocumentRepositoryImpl
   Future<List<DocumentEntity>> getVentes() async {
     final rows = await _db.commercialDocumentsDao.getVentes();
     final result = <DocumentEntity>[];
-    for (final r in rows) { result.add(await _toEntity(r)); }
+    for (final r in rows) {
+      result.add(await _toEntity(r));
+    }
     return result;
   }
 
@@ -193,7 +195,9 @@ class CommercialDocumentRepositoryImpl
     final rows = await _db.commercialDocumentsDao
         .getParTypeEtStatut(type.code, statut.code);
     final result = <DocumentEntity>[];
-    for (final r in rows) { result.add(await _toEntity(r)); }
+    for (final r in rows) {
+      result.add(await _toEntity(r));
+    }
     return result;
   }
 
@@ -207,7 +211,9 @@ class CommercialDocumentRepositoryImpl
   Future<List<DocumentEntity>> getParClient(int clientId) async {
     final rows = await _db.commercialDocumentsDao.getParClient(clientId);
     final result = <DocumentEntity>[];
-    for (final r in rows) { result.add(await _toEntity(r)); }
+    for (final r in rows) {
+      result.add(await _toEntity(r));
+    }
     return result;
   }
 
@@ -215,7 +221,9 @@ class CommercialDocumentRepositoryImpl
   Future<List<DocumentEntity>> getEnfants(int parentId) async {
     final rows = await _db.commercialDocumentsDao.getEnfants(parentId);
     final result = <DocumentEntity>[];
-    for (final r in rows) { result.add(await _toEntity(r)); }
+    for (final r in rows) {
+      result.add(await _toEntity(r));
+    }
     return result;
   }
 
@@ -226,8 +234,7 @@ class CommercialDocumentRepositoryImpl
     return _db.transaction(() async {
       final numero = await _db.commercialDocumentsDao
           .genererProchainNumero(input.type.prefixeNumero);
-      final totaux =
-          _calculerTotaux(input.lignes, input.remiseGlobalePct);
+      final totaux = _calculerTotaux(input.lignes, input.remiseGlobalePct);
 
       final docId = await _db.commercialDocumentsDao.creerAvecLignes(
         CommercialDocumentsCompanion.insert(
@@ -428,8 +435,7 @@ class CommercialDocumentRepositoryImpl
     final doc = await _db.commercialDocumentsDao.getParId(docId);
     if (doc == null) throw Exception('Document $docId non trouvé');
     if (doc.statut != DocumentStatut.brouillon.code) {
-      throw DocumentVerrouillException(
-          numero: doc.numero, statut: doc.statut);
+      throw DocumentVerrouillException(numero: doc.numero, statut: doc.statut);
     }
 
     await _db.transaction(() async {
@@ -456,6 +462,119 @@ class CommercialDocumentRepositoryImpl
     });
   }
 
+  @override
+  Future<double> modifierVente(
+    int docId,
+    DocumentInput input, {
+    required int userId,
+    required String userNom,
+  }) async {
+    final row = await _db.commercialDocumentsDao.getParId(docId);
+    if (row == null) throw Exception('Document $docId non trouvé');
+    final avant = await _toEntity(row);
+    if (!avant.estVenteModifiable) {
+      throw DocumentVerrouillException(numero: row.numero, statut: row.statut);
+    }
+    if (input.lignes.isEmpty) {
+      throw Exception('Une vente doit contenir au moins un article');
+    }
+
+    return _db.transaction(() async {
+      // ── Différence de quantité par article (nouveau − ancien) ──────────
+      final deltas = <int, double>{};
+      for (final l in avant.lignes) {
+        deltas[l.articleId] = (deltas[l.articleId] ?? 0) - l.quantite;
+      }
+      for (final l in input.lignes) {
+        deltas[l.articleId] = (deltas[l.articleId] ?? 0) + l.quantite;
+      }
+
+      // Vérifie le stock avant toute écriture pour les quantités ajoutées.
+      for (final entry in deltas.entries) {
+        if (entry.value <= 0) continue;
+        final dispo = await _db.articlesDao
+            .getStockForArticleInStore(entry.key, row.storeId);
+        if (dispo < entry.value) {
+          final ligne =
+              input.lignes.firstWhere((l) => l.articleId == entry.key);
+          throw StockInsuffisantException(
+            articleNom: ligne.articleNom,
+            stockDisponible: dispo,
+            quantiteDemandee: entry.value,
+          );
+        }
+      }
+
+      // Ajuste le stock. Référence = numéro de la vente, comme les sorties
+      // d'origine, pour que l'annulation reverse le solde net.
+      for (final entry in deltas.entries) {
+        final delta = entry.value;
+        if (delta.abs() < 1e-9) continue;
+        await _db.articlesDao.adjustStock(
+          articleId: entry.key,
+          storeId: row.storeId,
+          delta: -delta,
+        );
+        await _db.stockDao.createMovement(StockMovementsCompanion.insert(
+          articleId: entry.key,
+          storeId: row.storeId,
+          typeMouvement: delta > 0 ? 'sortie' : 'entree',
+          quantite: delta.abs(),
+          reference: Value(row.numero),
+          userId: userId,
+        ));
+      }
+
+      // ── Remplace les lignes et recalcule les totaux ───────────────────
+      await _db.customStatement(
+          'DELETE FROM document_lines WHERE document_id = ?', [docId]);
+      for (var i = 0; i < input.lignes.length; i++) {
+        await _db.into(_db.documentLines).insert(
+              _ligneInputToCompanion(input.lignes[i], i)
+                  .copyWith(documentId: Value(docId)),
+            );
+      }
+      final totaux = _calculerTotaux(input.lignes, input.remiseGlobalePct);
+      await _db.commercialDocumentsDao.mettreAJourTotaux(
+        docId,
+        totalHt: totaux.ht,
+        totalTva: totaux.tva,
+        totalTtc: totaux.ttc,
+      );
+      await _db.commercialDocumentsDao.mettreAJourEntete(
+        docId,
+        clientId: input.clientId,
+        remiseGlobalePct: input.remiseGlobalePct,
+        notes: input.notes,
+        referenceExterne: input.referenceExterne,
+        conditionsReglement: input.conditionsReglement,
+      );
+
+      // ── Montant payé : on rend le trop-perçu au client ────────────────
+      var montantPaye = row.montantPaye;
+      var aRendre = 0.0;
+      if (montantPaye > totaux.ttc + 0.01) {
+        aRendre = montantPaye - totaux.ttc;
+        montantPaye = totaux.ttc;
+      }
+      await _db.commercialDocumentsDao
+          .mettreAJourMontantPaye(docId, montantPaye, totaux.ttc);
+
+      await _ajouterHistorique(
+        documentId: docId,
+        action: 'modifie',
+        description: '${row.numero} modifiée (total '
+            '${row.totalTtc.toStringAsFixed(0)} → '
+            '${totaux.ttc.toStringAsFixed(0)} FCFA'
+            '${aRendre > 0 ? ', ${aRendre.toStringAsFixed(0)} FCFA rendus au client' : ''})',
+        userId: userId,
+        userNom: userNom,
+      );
+
+      return aRendre;
+    });
+  }
+
   // ── Cycle de vie ──────────────────────────────────────────────────────────
 
   @override
@@ -464,8 +583,7 @@ class CommercialDocumentRepositoryImpl
     final row = await _db.commercialDocumentsDao.getParId(id);
     if (row == null) throw Exception('Document $id non trouvé');
     if (row.statut != DocumentStatut.brouillon.code) {
-      throw DocumentVerrouillException(
-          numero: row.numero, statut: row.statut);
+      throw DocumentVerrouillException(numero: row.numero, statut: row.statut);
     }
 
     await _db.transaction(() async {
@@ -524,8 +642,8 @@ class CommercialDocumentRepositoryImpl
         }
       }
 
-      await _db.commercialDocumentsDao.mettreAJourStatut(
-          id, DocumentStatut.annule.code);
+      await _db.commercialDocumentsDao
+          .mettreAJourStatut(id, DocumentStatut.annule.code);
 
       await _ajouterHistorique(
         documentId: id,
@@ -548,8 +666,7 @@ class CommercialDocumentRepositoryImpl
     final type = DocumentType.fromCode(row.type);
     if (type != DocumentType.facture ||
         row.statut != DocumentStatut.valide.code) {
-      throw Exception(
-          'Seule une facture validée peut être comptabilisée');
+      throw Exception('Seule une facture validée peut être comptabilisée');
     }
 
     await _db.transaction(() async {
@@ -588,8 +705,8 @@ class CommercialDocumentRepositoryImpl
     _transformRules.validerTransformation(sourceEntity, cibleType);
 
     return _db.transaction(() async {
-      final estPartielle = _transformRules.estPartielle(
-          sourceEntity, quantitesParLigneId);
+      final estPartielle =
+          _transformRules.estPartielle(sourceEntity, quantitesParLigneId);
 
       // ── Génère le numéro de la pièce cible ───────────────────────────────
       final numeroCible = await _db.commercialDocumentsDao
@@ -630,8 +747,8 @@ class CommercialDocumentRepositoryImpl
             tauxTva: l.tauxTva,
             remiseLignePct: l.remiseLignePct,
           ));
-      final totaux = _calculerTotaux(
-          lignesInput.toList(), sourceEntity.remiseGlobalePct);
+      final totaux =
+          _calculerTotaux(lignesInput.toList(), sourceEntity.remiseGlobalePct);
 
       // ── Crée le document cible ────────────────────────────────────────────
       final cibleId = await _db.commercialDocumentsDao.creerAvecLignes(
@@ -659,8 +776,8 @@ class CommercialDocumentRepositoryImpl
       // ── Met à jour le statut source ───────────────────────────────────────
       // Partielle : la source reste 'valide' (livraison incomplète).
       if (!estPartielle) {
-        await _db.commercialDocumentsDao.mettreAJourStatut(
-            sourceId, DocumentStatut.transforme.code);
+        await _db.commercialDocumentsDao
+            .mettreAJourStatut(sourceId, DocumentStatut.transforme.code);
       }
 
       // ── Historique pour les deux documents ────────────────────────────────
@@ -668,8 +785,9 @@ class CommercialDocumentRepositoryImpl
         documentId: sourceId,
         action: 'transforme',
         ancienStatut: DocumentStatut.valide.code,
-        nouveauStatut:
-            estPartielle ? DocumentStatut.valide.code : DocumentStatut.transforme.code,
+        nouveauStatut: estPartielle
+            ? DocumentStatut.valide.code
+            : DocumentStatut.transforme.code,
         description: 'Transformé en ${cibleType.libelle} $numeroCible'
             '${estPartielle ? ' (livraison partielle)' : ''}',
         userId: userId,
@@ -720,14 +838,13 @@ class CommercialDocumentRepositoryImpl
       );
 
       final nouveauMontantPaye = row.montantPaye + paiement.montant;
-      await _db.commercialDocumentsDao.mettreAJourMontantPaye(
-          docId, nouveauMontantPaye, row.totalTtc);
+      await _db.commercialDocumentsDao
+          .mettreAJourMontantPaye(docId, nouveauMontantPaye, row.totalTtc);
 
       await _ajouterHistorique(
         documentId: docId,
         action: 'paiement_ajoute',
-        description:
-            'Paiement ${paiement.montant.toStringAsFixed(0)} FCFA '
+        description: 'Paiement ${paiement.montant.toStringAsFixed(0)} FCFA '
             '(${paiement.modePaiement})',
         userId: userId,
         userNom: userNom,

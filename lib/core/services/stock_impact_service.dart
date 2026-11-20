@@ -39,8 +39,7 @@ class StockImpactService {
   }
 
   /// Reverse la sortie stock d'un BL (lors de son annulation).
-  Future<void> reverserSortieBonLivraison(
-      DocumentEntity bl, int userId) async {
+  Future<void> reverserSortieBonLivraison(DocumentEntity bl, int userId) async {
     assert(bl.type == DocumentType.bonLivraison);
 
     for (final ligne in bl.lignes) {
@@ -70,23 +69,41 @@ class StockImpactService {
   /// sortie réellement enregistrés pour ce document plutôt que de
   /// recalculer depuis ses lignes — no-op si le document n'a jamais
   /// décrémenté le stock lui-même (facture normale, issue d'un BL, etc.).
+  ///
+  /// Une vente modifiée avant comptabilisation (`modifierVente`) ajoute des
+  /// mouvements d'ajustement sous la même référence : 'sortie' si une
+  /// quantité a augmenté, 'entree' si un article a été retiré. On reverse
+  /// donc le SOLDE NET (sorties − entrées) par article et magasin, sinon un
+  /// article retiré puis la vente annulée reviendrait deux fois en stock.
   Future<void> reverserVenteDirecte(DocumentEntity doc, int userId) async {
-    final mouvements =
-        await _db.stockDao.getMovementsByReference(doc.numero);
+    final mouvements = await _db.stockDao.getMovementsByReference(doc.numero);
 
+    final soldes = <(int, int), double>{};
     for (final m in mouvements) {
-      if (m.typeMouvement != 'sortie') continue;
+      final signe = switch (m.typeMouvement) {
+        'sortie' => 1.0,
+        'entree' => -1.0,
+        _ => 0.0,
+      };
+      final cle = (m.articleId, m.storeId);
+      soldes[cle] = (soldes[cle] ?? 0) + signe * m.quantite;
+    }
+
+    for (final entry in soldes.entries) {
+      final (articleId, storeId) = entry.key;
+      final quantite = entry.value;
+      if (quantite <= 0) continue;
       await _db.articlesDao.adjustStock(
-        articleId: m.articleId,
-        storeId: m.storeId,
-        delta: m.quantite,
+        articleId: articleId,
+        storeId: storeId,
+        delta: quantite,
       );
       await _db.stockDao.createMovement(
         StockMovementsCompanion.insert(
-          articleId: m.articleId,
-          storeId: m.storeId,
+          articleId: articleId,
+          storeId: storeId,
           typeMouvement: 'entree',
-          quantite: m.quantite,
+          quantite: quantite,
           reference: Value('VENTE-ANNULEE:${doc.numero}'),
           userId: userId,
         ),
@@ -96,8 +113,7 @@ class StockImpactService {
 
   /// Incrémente le stock pour chaque ligne du BR.
   /// Appelé lors de la validation d'un bon de retour.
-  Future<void> appliquerEntreeBonRetour(
-      DocumentEntity br, int userId) async {
+  Future<void> appliquerEntreeBonRetour(DocumentEntity br, int userId) async {
     assert(br.type == DocumentType.bonRetour);
 
     for (final ligne in br.lignes) {

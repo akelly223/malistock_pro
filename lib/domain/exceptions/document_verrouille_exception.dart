@@ -11,5 +11,5 @@ class DocumentVerrouillException implements Exception {
   @override
   String toString() =>
       'Le document "$numero" est verrouillé (statut : $statut). '
-      'Seuls les brouillons peuvent être modifiés.';
+      'Seuls les brouillons et les ventes non comptabilisées peuvent être modifiés.';
 }

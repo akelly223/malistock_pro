@@ -332,7 +332,8 @@ class _DocumentDetailScreenState
             routePrefix: widget.routePrefix,
             montrerPaiements: _montrerPaiements(doc),
             onValider: doc.statut == DocumentStatut.brouillon ? _valider : null,
-            onEditer: doc.statut.estModifiable &&
+            // Brouillon, ou vente validée pas encore comptabilisée.
+            onEditer: (doc.statut.estModifiable || doc.estVenteModifiable) &&
                     Permissions.peutModifierDocument(
                         utilisateur, doc.createdById)
                 ? () => context.push(
