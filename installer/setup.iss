@@ -113,6 +113,21 @@ Name: "startupicon"; Description: "Lancer {#MyAppShortName} au démarrage de Win
 ; data\flutter_assets) — Source avec \*, pas juste le .exe seul,
 ; car Flutter Windows a besoin de ses DLL et assets pour fonctionner.
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; ── Runtime Microsoft Visual C++ (obligatoire) ─────────────────────
+; Flutter Windows a besoin de msvcp140.dll, vcruntime140.dll et
+; vcruntime140_1.dll. Ils ne sont PAS présents sur un Windows neuf ou
+; peu mis à jour : sans eux, le client voit « VCRUNTIME140_1.dll est
+; introuvable » et l'appli ne démarre pas. On les copie donc à côté du
+; .exe (déploiement « app-local » autorisé par Microsoft).
+; Le compilateur Inno Setup est un programme 32 bits : il lit
+; System32 via « Sysnative » pour obtenir les vraies DLL 64 bits.
+#define VcDir AddBackslash(GetEnv("windir")) + "Sysnative"
+#if !FileExists(VcDir + "\vcruntime140_1.dll")
+  #define VcDir AddBackslash(GetEnv("windir")) + "System32"
+#endif
+Source: "{#VcDir}\msvcp140.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#VcDir}\vcruntime140.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#VcDir}\vcruntime140_1.dll"; DestDir: "{app}"; Flags: ignoreversion
 
 [Registry]
 ; Association du format de fichier .mstk : double-cliquer un fichier
