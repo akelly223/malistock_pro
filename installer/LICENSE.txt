@@ -89,6 +89,6 @@ Développé avec fierté au Mali
 MALI_CODE CENTER
 Solutions numériques pour les entreprises africaines.
 
-Version : 1.0.0
+Version : 3.7.0
 
 Contact : mlcode223@gmail.com | +223 75 96 51 85

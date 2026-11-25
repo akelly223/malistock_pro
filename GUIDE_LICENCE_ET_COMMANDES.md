@@ -150,12 +150,13 @@ dart run build_runner watch --delete-conflicting-outputs
 
 ### Construire une version pour les clients
 
-**1. Changer le numéro de version** — aux **3 endroits**, avec le même numéro :
+**1. Changer le numéro de version** — aux **3 endroits** (+ le contrat de licence), avec le même numéro :
 
 | Fichier | Ligne |
 |---|---|
-| `pubspec.yaml` | `version: 3.6.1+6` (le nombre après `+` augmente de 1 à chaque version) |
-| `lib/core/constants/app_identity.dart` | `static const String version = '3.6.1';` |
+| `pubspec.yaml` | `version: 3.7.0+8` (le nombre après `+` augmente de 1 à chaque version) |
+| `lib/core/constants/app_identity.dart` | `static const String version = '3.7.0';` |
+| `installer/LICENSE.txt` | `Version : 3.7.0` (en bas du contrat de licence affiché à l'installation) |
 | `installer/setup.iss` | Rien à changer : la version est lue dans `pubspec.yaml` et donne le nom du fichier |
 
 **2. Construire l'application** (build propre, mode release) :
