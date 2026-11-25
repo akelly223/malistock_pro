@@ -12,6 +12,7 @@ import '../../domain/entities/payment_receipt.dart';
 import '../../core/constants/app_identity.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/date_formatter.dart';
+import '../utils/montant_en_lettres.dart';
 
 /// Génère un PDF de facture/achat professionnel et volontairement
 /// simple, conçu pour tenir sur une seule page et rester lisible par
@@ -97,10 +98,15 @@ class PdfDocumentService {
           children: [
             pw.Divider(color: _couleurBordure, thickness: 1),
             pw.SizedBox(height: 10),
-            if (context.pageNumber == context.pagesCount)
+            if (context.pageNumber == context.pagesCount) ...[
+              if (document.typeDocument.startsWith('FACTURE')) ...[
+                _buildBlocAcquitFacture(document),
+                pw.SizedBox(height: 12),
+              ],
               document.typeDocument == 'ACHAT'
                   ? _buildPiedDePageAchat()
                   : _buildPiedDePage(settings),
+            ],
           ],
         ),
         build: (context) => [
@@ -456,6 +462,57 @@ class PdfDocumentService {
           pw.Text(CurrencyFormatter.format(valeur), style: style),
         ],
       ),
+    );
+  }
+
+  /// Bas de facture à la façon Sage Gestion : « Pour acquit » à gauche,
+  /// montant total en toutes lettres au centre, « Le fournisseur » à
+  /// droite, chacun avec un espace pour signer / tamponner.
+  static pw.Widget _buildBlocAcquitFacture(PrintableDocument document) {
+    final libelleStyle =
+        pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold);
+
+    pw.Widget zoneSignature(String libelle) => pw.SizedBox(
+          width: 130,
+          child: pw.Column(
+            children: [
+              pw.Text(libelle, style: libelleStyle),
+              pw.SizedBox(height: 40),
+              pw.Container(height: 0.8, color: _couleurBordure),
+            ],
+          ),
+        );
+
+    return pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        zoneSignature('Pour acquit'),
+        pw.SizedBox(width: 16),
+        pw.Expanded(
+          child: pw.Column(
+            children: [
+              pw.Text(
+                'Arrêtée la présente facture à la somme de :',
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(
+                    fontSize: 9, color: _couleurTexteSecondaire),
+              ),
+              pw.SizedBox(height: 4),
+              pw.Text(
+                MontantEnLettres.francsCfa(document.totalFinal),
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: pw.FontWeight.bold,
+                  fontStyle: pw.FontStyle.italic,
+                ),
+              ),
+            ],
+          ),
+        ),
+        pw.SizedBox(width: 16),
+        zoneSignature('Le fournisseur'),
+      ],
     );
   }
 
