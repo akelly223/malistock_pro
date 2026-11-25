@@ -60,4 +60,8 @@ class InvoiceItems extends Table {
   RealColumn get remiseMontant => real().withDefault(const Constant(0))();
 
   RealColumn get totalLigne => real()();
+
+  /// Désignation libre saisie à la vente (ex: « X1-5Z » pour l'article
+  /// générique X). Null : nom de l'article du catalogue. Ajout v23.
+  TextColumn get designation => text().nullable()();
 }

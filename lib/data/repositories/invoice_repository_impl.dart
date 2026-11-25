@@ -31,7 +31,7 @@ class InvoiceRepositoryImpl implements InvoiceRepository {
         id: it.id,
         invoiceId: it.invoiceId,
         articleId: it.articleId,
-        articleNom: article?.nom ?? '???',
+        articleNom: it.designation ?? article?.nom ?? '???',
         quantite: it.quantite,
         prixUnitaire: it.prixUnitaire,
         remisePourcentage: it.remisePourcentage,
@@ -200,6 +200,7 @@ class InvoiceRepositoryImpl implements InvoiceRepository {
                   remisePourcentage: Value(i.remisePourcentage),
                   remiseMontant: Value(i.remiseMontant),
                   totalLigne: i.totalLigne,
+                  designation: Value(i.articleNom),
                 ))
             .toList(),
       );
@@ -353,6 +354,7 @@ class InvoiceRepositoryImpl implements InvoiceRepository {
                   remisePourcentage: Value(i.remisePourcentage),
                   remiseMontant: Value(i.remiseMontant),
                   totalLigne: i.totalLigne,
+                  designation: Value(i.articleNom),
                 ))
             .toList(),
       );

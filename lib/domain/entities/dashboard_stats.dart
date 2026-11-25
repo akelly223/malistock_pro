@@ -90,6 +90,15 @@ class DashboardStatsEntity {
   // ── Achats : montant recalculé pour la période sélectionnée.
   final double achatsPeriodeSelectionnee;
 
+  // ── Dépenses (électricité, loyer...) sur la période sélectionnée.
+  final double depensesPeriodeSelectionnee;
+
+  /// Bénéfice net = marge sur les ventes − dépenses de la période.
+  /// Null quand le bénéfice n'est pas calculé.
+  double? get beneficeNetPeriode => beneficePeriodeSelectionnee == null
+      ? null
+      : beneficePeriodeSelectionnee! - depensesPeriodeSelectionnee;
+
   // ── Documents : comptages recalculés pour la période sélectionnée.
   // "ventes" et "factures" désignent la même notion dans ce logiciel
   // (chaque vente validée est une facture) : même valeur, deux libellés.
@@ -146,6 +155,7 @@ class DashboardStatsEntity {
     required this.caPeriodeSelectionnee,
     this.beneficePeriodeSelectionnee,
     this.achatsPeriodeSelectionnee = 0,
+    this.depensesPeriodeSelectionnee = 0,
     this.nombreVentesPeriode = 0,
     this.nombreFacturesPeriode = 0,
     this.nombreAchatsPeriode = 0,

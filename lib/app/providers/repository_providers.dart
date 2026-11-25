@@ -7,6 +7,7 @@ import '../../data/repositories/article_repository_impl.dart';
 import '../../data/repositories/client_repository_impl.dart';
 import '../../data/repositories/supplier_repository_impl.dart';
 import '../../data/repositories/store_repository_impl.dart';
+import '../../data/repositories/expense_repository_impl.dart';
 import '../../data/repositories/quote_repository_impl.dart';
 import '../../data/repositories/invoice_repository_impl.dart';
 import '../../data/repositories/purchase_repository_impl.dart';
@@ -22,6 +23,7 @@ import '../../domain/repositories/article_repository.dart';
 import '../../domain/repositories/client_repository.dart';
 import '../../domain/repositories/supplier_repository.dart';
 import '../../domain/repositories/store_repository.dart';
+import '../../domain/repositories/expense_repository.dart';
 import '../../domain/repositories/quote_repository.dart';
 import '../../domain/repositories/invoice_repository.dart';
 import '../../domain/repositories/purchase_repository.dart';
@@ -59,6 +61,10 @@ final supplierRepositoryProvider = Provider<SupplierRepository>(
 
 final storeRepositoryProvider = Provider<StoreRepository>(
   (ref) => StoreRepositoryImpl(ref.watch(databaseProvider)),
+);
+
+final expenseRepositoryProvider = Provider<ExpenseRepository>(
+  (ref) => ExpenseRepositoryImpl(ref.watch(databaseProvider)),
 );
 
 final quoteRepositoryProvider = Provider<QuoteRepository>(

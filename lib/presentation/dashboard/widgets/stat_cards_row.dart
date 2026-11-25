@@ -102,6 +102,25 @@ class StatCardsRow extends ConsumerWidget {
               icon: Icons.trending_up_rounded,
               color: AppColors.success,
             ),
+          // Dépenses et bénéfice net : données de gestion, admin seul.
+          if (peutVoirBenefice)
+            StatCard(
+              titre: 'Dépenses — ${periode.libelle}',
+              valeur:
+                  CurrencyFormatter.format(stats.depensesPeriodeSelectionnee),
+              icon: Icons.payments_outlined,
+              color: AppColors.danger,
+            ),
+          if (peutVoirBenefice && stats.beneficeNetPeriode != null)
+            StatCard(
+              titre: 'Bénéfice net — ${periode.libelle}',
+              valeur: CurrencyFormatter.format(stats.beneficeNetPeriode!),
+              icon: Icons.savings_outlined,
+              color: stats.beneficeNetPeriode! >= 0
+                  ? AppColors.success
+                  : AppColors.danger,
+              sousTitre: 'Bénéfice − dépenses',
+            ),
           StatCard(
             titre: 'Achats — ${periode.libelle}',
             valeur: CurrencyFormatter.format(stats.achatsPeriodeSelectionnee),

@@ -28,6 +28,7 @@ import 'tables/document_payments_table.dart';
 import 'tables/document_history_table.dart';
 import 'tables/drafts_table.dart';
 import 'tables/inventories_table.dart';
+import 'tables/expenses_table.dart';
 
 import 'daos/users_dao.dart';
 import 'daos/stores_dao.dart';
@@ -82,6 +83,7 @@ part 'database.g.dart';
     Drafts,
     Inventories,
     InventoryLines,
+    Expenses,
   ],
   daos: [
     UsersDao,
@@ -108,7 +110,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(QueryExecutor executor) : super(executor);
 
   @override
-  int get schemaVersion => 22;
+  int get schemaVersion => 24;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -431,6 +433,21 @@ class AppDatabase extends _$AppDatabase {
             // Rejoué ici car le bloc v20 a pu tourner avant que la colonne
             // n'existe : l'index unique code_barres y a alors été ignoré.
             await _creerIndexesPerformance();
+          }
+
+          if (from < 23) {
+            _log('Migration v23 : désignation libre sur les lignes de '
+                'vente et de devis');
+            await _ajouterColonneSiAbsente('invoice_items', 'designation',
+                'ALTER TABLE invoice_items ADD COLUMN designation TEXT NULL');
+            await _ajouterColonneSiAbsente('quote_items', 'designation',
+                'ALTER TABLE quote_items ADD COLUMN designation TEXT NULL');
+          }
+
+          if (from < 24) {
+            _log('Migration v24 : module Dépenses (électricité, loyer, '
+                'maintenance...)');
+            await _creerTableSiAbsente('expenses', () => m.createTable(expenses));
           }
 
           _log('Migration v$from → v$to terminée avec succès');

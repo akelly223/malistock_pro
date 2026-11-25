@@ -3,6 +3,7 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_text_styles.dart';
 import '../utils/currency_formatter.dart';
 import '../../domain/entities/cart_item_input.dart';
+import 'designation_editable.dart';
 
 /// Ligne de panier éditable, partagée entre les écrans Devis et
 /// Vente pour garantir un comportement strictement identique : champ
@@ -101,10 +102,12 @@ class _CartLineTileState extends State<CartLineTile> {
   double get _prixSaisi =>
       double.tryParse(_prixController.text) ?? widget.item.prixUnitaire;
 
-  void _emettreChangement({double? qte, double? remise}) {
+  void _emettreChangement({double? qte, double? remise, String? nom}) {
     widget.onChanged(CartItemInput(
       articleId: widget.item.articleId,
-      articleNom: widget.item.articleNom,
+      // Désignation libre : seul le libellé change, l'article (et donc
+      // le stock débité) reste le même.
+      articleNom: nom ?? widget.item.articleNom,
       quantite: qte ?? widget.item.quantite,
       prixUnitaire: _prixSaisi,
       remisePourcentage: widget.item.remisePourcentage,
@@ -161,7 +164,11 @@ class _CartLineTileState extends State<CartLineTile> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(widget.item.articleNom, style: AppTextStyles.bodyBold),
+                    DesignationEditable(
+                      nom: widget.item.articleNom,
+                      style: AppTextStyles.bodyBold,
+                      onChanged: (nom) => _emettreChangement(nom: nom),
+                    ),
                     if (widget.stockDisponible != null)
                     Row(
                       children: [

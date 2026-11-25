@@ -18,6 +18,7 @@ import '../../presentation/clients/clients_list_screen.dart';
 import '../../presentation/clients/client_form_screen.dart';
 import '../../presentation/clients/client_detail_screen.dart';
 import '../../presentation/suppliers/suppliers_list_screen.dart';
+import '../../presentation/expenses/expenses_screen.dart';
 import '../../presentation/suppliers/supplier_detail_screen.dart';
 import '../../presentation/purchases/purchases_list_screen.dart';
 import '../../presentation/purchases/purchase_form_screen.dart';
@@ -220,6 +221,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => SupplierDetailScreen(
               supplierId: int.parse(state.pathParameters['id']!),
             ),
+          ),
+
+          // Dépenses de l'entreprise (électricité, loyer, maintenance...)
+          GoRoute(
+            path: '/depenses',
+            builder: (context, state) => const ExpensesScreen(),
           ),
 
           // Achats fournisseurs

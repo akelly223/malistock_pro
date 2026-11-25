@@ -99,6 +99,10 @@ class DashboardRepositoryImpl implements DashboardRepository {
 
     final achatsPeriode = await _achatsEtCompte(debutPeriode, finPeriode);
 
+    // ── Dépenses de fonctionnement (module Dépenses) ───────────────────────
+
+    final depensesPeriode = await _sommeDepenses(debutPeriode, finPeriode);
+
     // ── Documents : comptages pour la période sélectionnée ──────────────────
 
     final nombreDevisPeriode = await _compterSimple(
@@ -344,6 +348,7 @@ class DashboardRepositoryImpl implements DashboardRepository {
       caPeriodeSelectionnee: ventesPeriode.$1,
       beneficePeriodeSelectionnee: beneficePeriode,
       achatsPeriodeSelectionnee: achatsPeriode.$1,
+      depensesPeriodeSelectionnee: depensesPeriode,
       nombreVentesPeriode: ventesPeriode.$2,
       nombreFacturesPeriode: ventesPeriode.$2,
       nombreAchatsPeriode: achatsPeriode.$2,
@@ -458,6 +463,27 @@ class DashboardRepositoryImpl implements DashboardRepository {
       );
     } catch (_) {
       return (0.0, 0);
+    }
+  }
+
+  /// Total des dépenses (électricité, loyer, maintenance...) sur
+  /// l'intervalle donné.
+  Future<double> _sommeDepenses(DateTime debut, DateTime fin) async {
+    try {
+      final row = await db.customSelect(
+        '''
+        SELECT COALESCE(SUM(montant), 0.0) AS t
+        FROM expenses
+        WHERE date_depense >= ? AND date_depense < ?
+        ''',
+        variables: [
+          Variable.withInt(_epochSecondes(debut)),
+          Variable.withInt(_epochSecondes(fin)),
+        ],
+      ).getSingle();
+      return (row.data['t'] as num?)?.toDouble() ?? 0.0;
+    } catch (_) {
+      return 0.0;
     }
   }
 

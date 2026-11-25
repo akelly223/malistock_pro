@@ -126,6 +126,7 @@ class DocumentLinesEditor extends StatelessWidget {
                   index: i,
                   onChanged: (updated) => onMettreAJour(i, updated),
                   onRemove: readOnly ? () {} : () => onSupprimer(i),
+                  readOnly: readOnly,
                 ),
             ],
           ),

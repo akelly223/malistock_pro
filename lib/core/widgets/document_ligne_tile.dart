@@ -3,6 +3,7 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_text_styles.dart';
 import '../utils/currency_formatter.dart';
 import '../../domain/entities/document_input.dart';
+import 'designation_editable.dart';
 import '../../presentation/commercial_documents/providers/document_form_notifier.dart';
 
 /// Ligne éditable d'un document commercial V2.
@@ -16,12 +17,16 @@ class DocumentLigneTile extends StatefulWidget {
   final ValueChanged<DocumentLigneInput> onChanged;
   final VoidCallback onRemove;
 
+  /// Lecture seule : désignation non modifiable.
+  final bool readOnly;
+
   const DocumentLigneTile({
     super.key,
     required this.item,
     required this.index,
     required this.onChanged,
     required this.onRemove,
+    this.readOnly = false,
   });
 
   @override
@@ -121,7 +126,16 @@ class _DocumentLigneTileState extends State<DocumentLigneTile> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(_input.articleNom, style: AppTextStyles.bodyBold),
+                // Désignation libre : seul le libellé imprimé change,
+                // l'article (et donc le stock débité) reste le même.
+                child: DesignationEditable(
+                  nom: _input.articleNom,
+                  style: AppTextStyles.bodyBold,
+                  onChanged: widget.readOnly
+                      ? null
+                      : (nom) =>
+                          widget.onChanged(_input.copyWith(articleNom: nom)),
+                ),
               ),
               IconButton(
                 icon: const Icon(Icons.close_rounded,

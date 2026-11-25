@@ -28,7 +28,7 @@ class QuoteRepositoryImpl implements QuoteRepository {
         id: it.id,
         quoteId: it.quoteId,
         articleId: it.articleId,
-        articleNom: article?.nom ?? '???',
+        articleNom: it.designation ?? article?.nom ?? '???',
         quantite: it.quantite,
         prixUnitaire: it.prixUnitaire,
         remisePourcentage: it.remisePourcentage,
@@ -101,6 +101,7 @@ class QuoteRepositoryImpl implements QuoteRepository {
                 remisePourcentage: Value(i.remisePourcentage),
                 remiseMontant: Value(i.remiseMontant),
                 totalLigne: i.totalLigne,
+                designation: Value(i.articleNom),
               ))
           .toList(),
     );
@@ -148,6 +149,7 @@ class QuoteRepositoryImpl implements QuoteRepository {
                 remisePourcentage: Value(i.remisePourcentage),
                 remiseMontant: Value(i.remiseMontant),
                 totalLigne: i.totalLigne,
+                designation: Value(i.articleNom),
               ))
           .toList(),
     );
@@ -166,7 +168,7 @@ class QuoteRepositoryImpl implements QuoteRepository {
       final article = await db.articlesDao.getArticleById(it.articleId);
       cartItems.add(CartItemInput(
         articleId: it.articleId,
-        articleNom: article?.nom ?? '???',
+        articleNom: it.designation ?? article?.nom ?? '???',
         quantite: it.quantite,
         prixUnitaire: it.prixUnitaire,
         remisePourcentage: it.remisePourcentage,
