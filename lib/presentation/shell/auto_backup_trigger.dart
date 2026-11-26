@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/providers/repository_providers.dart';
+import '../../app/providers/active_container_provider.dart';
 import '../../app/theme/app_colors.dart';
-import '../../core/services/backup_service.dart';
 import '../settings/providers/auto_backup_provider.dart';
 
 /// Widget invisible qui déclenche, une seule fois par session, une
@@ -35,10 +34,25 @@ class _AutoBackupTriggerState extends ConsumerState<AutoBackupTrigger> {
     if (dejaTentee) return;
     ref.read(autoBackupAttemptedProvider.notifier).state = true;
 
-    final db = ref.read(databaseProvider);
-    final resultat = await BackupService.sauvegarderAutomatiquementSiNecessaire(db);
+    final resultat = await ref
+        .read(activeContainerProvider.notifier)
+        .sauvegardeAutomatiqueSiNecessaire();
 
     if (!mounted || resultat == null) return;
+
+    if (resultat.motDePasseManquant) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Sauvegarde automatique désactivée : ce fichier n\'a pas de mot '
+              'de passe. Définissez-en un dans Paramètres > Sauvegarde pour '
+              'protéger vos données.'),
+          backgroundColor: AppColors.warning,
+          duration: Duration(seconds: 8),
+        ),
+      );
+      return;
+    }
 
     if (!resultat.succes) {
       ScaffoldMessenger.of(context).showSnackBar(

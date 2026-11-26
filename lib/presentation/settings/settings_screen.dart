@@ -6,7 +6,11 @@ import 'package:file_picker/file_picker.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_text_styles.dart';
 import '../../app/providers/repository_providers.dart';
+import '../../app/providers/active_container_provider.dart';
 import '../../core/constants/app_identity.dart';
+import '../../core/container/mstk_exceptions.dart';
+import '../../core/container/temp_workspace_service.dart';
+import '../container/widgets/mot_de_passe_dialog.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/services/backup_service.dart';
@@ -280,38 +284,121 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 
   // ── Sauvegarde ───────────────────────────────────────────────────
 
-  Future<void> _exporterSauvegarde() async {
-    setState(() => _isBackupRunning = true);
-    final db = ref.read(databaseProvider);
-    final resultat = await BackupService.exporterSauvegarde(db);
-    if (mounted) setState(() => _isBackupRunning = false);
-    ref.invalidate(backupListProvider);
+  void _message(String texte, {bool erreur = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(resultat.succes && resultat.filePath != null
-          ? 'Sauvegarde créée : ${resultat.filePath}'
-          : resultat.message),
-      backgroundColor: resultat.succes ? null : AppColors.danger,
+      content: Text(texte),
+      backgroundColor: erreur ? AppColors.danger : null,
+      duration: const Duration(seconds: 6),
     ));
   }
 
+  /// Définit ou change le mot de passe du fichier ouvert.
+  Future<bool> _changerMotDePasse({String? explication}) async {
+    final container = ref.read(activeContainerProvider);
+    if (container == null) return false;
+    final nouveau = await demanderNouveauMotDePasse(
+      context,
+      motDePasseActuel: container.motDePasse,
+      longueurMinimale: BackupService.longueurMinimaleMotDePasse,
+      explication: explication,
+    );
+    if (nouveau == null) return false;
+    try {
+      await ref
+          .read(activeContainerProvider.notifier)
+          .definirMotDePasse(nouveau);
+      if (mounted) setState(() {});
+      _message('Mot de passe enregistré. Il sera demandé à chaque ouverture '
+          'du fichier.');
+      return true;
+    } catch (e) {
+      _message('Impossible d\'enregistrer le mot de passe : $e',
+          erreur: true);
+      return false;
+    }
+  }
+
+  /// Mot de passe obligatoire pour toute sauvegarde/restauration : en
+  /// propose un si le fichier n'en a pas encore.
+  Future<bool> _assurerMotDePasse() async {
+    if (ref.read(activeContainerProvider.notifier).aUnMotDePasse) return true;
+    return _changerMotDePasse(
+      explication: 'Vos sauvegardes sont toujours chiffrées par mot de passe '
+          'pour protéger vos données. Votre fichier n\'en a pas encore : ce '
+          'mot de passe protégera votre fichier ET ses sauvegardes.',
+    );
+  }
+
+  Future<void> _exporterSauvegarde() async {
+    if (!await _assurerMotDePasse() || !mounted) return;
+    final container = ref.read(activeContainerProvider);
+    if (container == null) return;
+
+    final dossierDefaut =
+        BackupService.dossierParDefaut(container.cheminFichier);
+    await dossierDefaut.create(recursive: true);
+    final chemin = await FilePicker.platform.saveFile(
+      dialogTitle: 'Enregistrer la sauvegarde chiffrée',
+      fileName: BackupService.nomFichierSauvegarde(
+          container.cheminFichier, DateTime.now()),
+      initialDirectory: dossierDefaut.path,
+      type: FileType.custom,
+      allowedExtensions: [BackupService.extension],
+    );
+    if (chemin == null || !mounted) return;
+    final cheminFinal =
+        chemin.toLowerCase().endsWith('.${BackupService.extension}')
+            ? chemin
+            : '$chemin.${BackupService.extension}';
+
+    setState(() => _isBackupRunning = true);
+    final resultat = await ref
+        .read(activeContainerProvider.notifier)
+        .exporterSauvegarde(cheminDestination: cheminFinal);
+    if (mounted) setState(() => _isBackupRunning = false);
+    ref.invalidate(backupListProvider);
+    _message(
+      resultat.succes && resultat.filePath != null
+          ? 'Sauvegarde chiffrée créée : ${resultat.filePath}'
+          : resultat.message,
+      erreur: !resultat.succes,
+    );
+  }
+
+  Future<void> _ouvrirDossierSauvegardes() async {
+    final container = ref.read(activeContainerProvider);
+    if (container == null) return;
+    final dossier = BackupService.dossierParDefaut(container.cheminFichier);
+    await dossier.create(recursive: true);
+    await Process.run('explorer', [dossier.path]);
+  }
+
   Future<void> _importerSauvegarde() async {
+    // Mot de passe requis aussi ici : une sauvegarde de sécurité
+    // chiffrée de l'état actuel est créée avant toute restauration.
+    if (!await _assurerMotDePasse() || !mounted) return;
+
     final fichier = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['zip'],
-      dialogTitle: 'Sélectionner un fichier de sauvegarde (.zip)',
+      allowedExtensions: [BackupService.extension, 'zip'],
+      dialogTitle: 'Sélectionner une sauvegarde MaliStock Pro',
     );
-    if (fichier == null || fichier.files.single.path == null) return;
-    if (!mounted) return;
+    final chemin = fichier?.files.single.path;
+    if (chemin == null || !mounted) return;
+    final ancienZip = chemin.toLowerCase().endsWith('.zip');
 
     final confirme = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Restaurer cette sauvegarde ?'),
-        content: const Text(
-          'Toutes les données actuelles seront remplacées. '
-          'Une copie de sécurité sera conservée automatiquement. '
-          'L\'application se fermera après la restauration.',
+        content: Text(
+          'Toutes les données actuelles de ce fichier seront remplacées. '
+          'Une sauvegarde chiffrée de l\'état actuel sera créée '
+          'automatiquement avant. Le fichier sera ensuite rouvert et vous '
+          'devrez vous reconnecter.'
+          '${ancienZip ? '\n\nCette ancienne sauvegarde (.zip) n\'est PAS '
+              'chiffrée : supprimez-la après la restauration.' : ''}',
         ),
         actions: [
           TextButton(
@@ -325,22 +412,85 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         ],
       ),
     );
-    if (confirme != true) return;
+    if (confirme != true || !mounted) return;
 
+    final notifier = ref.read(activeContainerProvider.notifier);
+    final container = ref.read(activeContainerProvider);
+    if (container == null) return;
     setState(() => _isBackupRunning = true);
-    final db = ref.read(databaseProvider);
-    final resultat =
-        await BackupService.restaurerSauvegarde(fichier.files.single.path!, db);
-    if (mounted) setState(() => _isBackupRunning = false);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(resultat.message),
-      backgroundColor: resultat.succes ? null : AppColors.danger,
-      duration: const Duration(seconds: 6),
-    ));
-    if (resultat.succes) {
-      await Future.delayed(const Duration(seconds: 3));
-      exit(0);
+
+    // 1. Déchiffrer d'abord : un mot de passe faux ou un fichier
+    // invalide ne doit jamais toucher aux données actuelles. Essaie
+    // d'abord le mot de passe du fichier ouvert (cas le plus courant).
+    Directory? contenu;
+    try {
+      String? motDePasse = await BackupService.exigeMotDePasse(chemin)
+          ? container.motDePasse
+          : null;
+      var saisiesManuelles = 0;
+      while (contenu == null) {
+        try {
+          contenu = await BackupService.preparerRestauration(chemin,
+              motDePasse: motDePasse);
+        } on MstkAuthentificationException {
+          if (!mounted) return;
+          final saisi = await demanderMotDePasse(
+            context,
+            creation: false,
+            erreurPrecedente: saisiesManuelles > 0,
+            titre: 'Mot de passe de la sauvegarde',
+          );
+          if (saisi == null) {
+            if (mounted) setState(() => _isBackupRunning = false);
+            return;
+          }
+          motDePasse = saisi;
+          saisiesManuelles++;
+        }
+      }
+    } catch (e) {
+      if (mounted) setState(() => _isBackupRunning = false);
+      _message(e is MstkException ? e.message : 'Erreur : $e', erreur: true);
+      return;
+    }
+
+    // 2. Filet de sécurité chiffré de l'état actuel.
+    final secours = await notifier.exporterSauvegarde();
+    if (!secours.succes) {
+      await TempWorkspaceService.supprimerDossier(contenu);
+      if (mounted) setState(() => _isBackupRunning = false);
+      _message('Restauration annulée : ${secours.message}', erreur: true);
+      return;
+    }
+    if (!mounted) {
+      await TempWorkspaceService.supprimerDossier(contenu);
+      return;
+    }
+
+    // 3. Remplacement : le fichier est fermé puis rouvert, cet écran
+    // disparaît pendant l'opération.
+    final router = GoRouter.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await notifier.restaurerDepuis(contenu);
+      router.go('/dashboard');
+      messenger.showSnackBar(SnackBar(
+        content: Text('Sauvegarde restaurée. Reconnectez-vous. '
+            'Copie de sécurité de l\'état précédent : ${secours.filePath}'),
+        duration: const Duration(seconds: 8),
+      ));
+    } catch (e) {
+      router.go('/accueil');
+      messenger.showSnackBar(SnackBar(
+        content: Text('Erreur lors de la restauration : $e. Rouvrez votre '
+            'fichier depuis l\'accueil. Copie de sécurité : '
+            '${secours.filePath}'),
+        backgroundColor: AppColors.danger,
+        duration: const Duration(seconds: 10),
+      ));
+    } finally {
+      await TempWorkspaceService.supprimerDossier(contenu);
+      if (mounted) setState(() => _isBackupRunning = false);
     }
   }
 
@@ -603,10 +753,51 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _SectionTitle('Mot de passe du fichier'),
+          Builder(builder: (context) {
+            final protege =
+                ref.read(activeContainerProvider.notifier).aUnMotDePasse;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Icon(
+                    protege ? Icons.lock_rounded : Icons.lock_open_rounded,
+                    size: 18,
+                    color: protege ? AppColors.success : AppColors.danger,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      protege
+                          ? 'Ce fichier est protégé par un mot de passe.'
+                          : 'Ce fichier n\'a PAS de mot de passe : vos données '
+                              'ne sont pas réellement protégées et les '
+                              'sauvegardes sont désactivées.',
+                      style: AppTextStyles.caption,
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                AppButton(
+                  label: protege
+                      ? 'Changer le mot de passe'
+                      : 'Définir un mot de passe',
+                  icon: Icons.key_rounded,
+                  isOutlined: true,
+                  isLoading: _isBackupRunning,
+                  onPressed: () => _changerMotDePasse(),
+                ),
+              ],
+            );
+          }),
+          const SizedBox(height: 28),
           _SectionTitle('Sauvegarde des données'),
           Text(
-            'Exportez une copie complète de vos données ou restaurez une '
-            'sauvegarde précédente. Conservez vos sauvegardes sur une clé '
+            'Les sauvegardes sont chiffrées (AES-256) avec le mot de passe '
+            'du fichier : sans lui, elles sont illisibles. Elles sont '
+            'rangées dans le dossier « ${BackupService.nomDossierSauvegardes} » '
+            'à côté de votre fichier. Copiez-les régulièrement sur une clé '
             'USB ou un autre disque.',
             style: AppTextStyles.caption,
           ),
@@ -616,18 +807,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             runSpacing: 10,
             children: [
               AppButton(
-                label: 'Exporter (.zip)',
+                label: 'Créer une sauvegarde chiffrée',
                 icon: Icons.download_rounded,
                 isOutlined: true,
                 isLoading: _isBackupRunning,
                 onPressed: _exporterSauvegarde,
               ),
               AppButton(
-                label: 'Importer une sauvegarde',
+                label: 'Restaurer une sauvegarde',
                 icon: Icons.upload_rounded,
                 isOutlined: true,
                 isLoading: _isBackupRunning,
                 onPressed: _importerSauvegarde,
+              ),
+              AppButton(
+                label: 'Ouvrir le dossier des sauvegardes',
+                icon: Icons.folder_open_rounded,
+                isOutlined: true,
+                onPressed: _ouvrirDossierSauvegardes,
               ),
             ],
           ),
@@ -648,7 +845,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     ...fichiers.take(5).map((f) => Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Row(children: [
-                            const Icon(Icons.archive_outlined,
+                            const Icon(Icons.lock_outline_rounded,
                                 size: 16, color: AppColors.textSecondary),
                             const SizedBox(width: 8),
                             Expanded(

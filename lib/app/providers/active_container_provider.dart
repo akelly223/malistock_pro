@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
 import '../../core/container/active_container_context.dart';
 import '../../core/container/mstk_container_service.dart';
+import '../../core/services/backup_service.dart';
 import 'repository_providers.dart';
 import 'session_provider.dart';
 
@@ -155,6 +157,120 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
       await Future.delayed(const Duration(milliseconds: 50));
     }
     await sauvegarder();
+  }
+
+  /// Exécute [action] sans jamais chevaucher une auto-sauvegarde du
+  /// `.mstk` (attend celle en vol, bloque les suivantes le temps de
+  /// l'action).
+  Future<T> _exclusif<T>(Future<T> Function() action) async {
+    while (_sauvegardeEnCours) {
+      await Future.delayed(const Duration(milliseconds: 50));
+    }
+    _sauvegardeEnCours = true;
+    try {
+      return await action();
+    } finally {
+      _sauvegardeEnCours = false;
+      if (_autreSauvegardeDemandee) {
+        _autreSauvegardeDemandee = false;
+        _minuteurAutosave = Timer(_delaiAutosave, _declencherAutosave);
+      }
+    }
+  }
+
+  /// Vrai si le fichier ouvert est protégé par un mot de passe (condition
+  /// obligatoire pour créer une sauvegarde chiffrée).
+  bool get aUnMotDePasse {
+    final mdp = state?.motDePasse;
+    return mdp != null && mdp.isNotEmpty;
+  }
+
+  /// Définit (ou change) le mot de passe du fichier ouvert : le `.mstk`
+  /// est immédiatement rechiffré avec ce nouveau mot de passe.
+  Future<void> definirMotDePasse(String nouveauMotDePasse) =>
+      _exclusif(() => sauvegarder(nouveauMotDePasse: nouveauMotDePasse));
+
+  /// Crée une sauvegarde chiffrée `.mstkbak` (voir [BackupService]).
+  /// Si d'anciennes sauvegardes en clair ont été converties au passage,
+  /// le `.mstk` est réenregistré pour ne plus les contenir.
+  Future<BackupResult> exporterSauvegarde({String? cheminDestination}) {
+    return _exclusif(() async {
+      final container = state;
+      if (container == null) {
+        return const BackupResult(
+            succes: false, message: 'Aucun dossier ouvert.');
+      }
+      await _ref
+          .read(databaseProvider)
+          .customStatement('PRAGMA wal_checkpoint(FULL)');
+      final avaitAnciennes = Directory(p.join(container.dossierTravail.path,
+              BackupService.ancienDossierSauvegardes))
+          .existsSync();
+      final resultat = await BackupService.exporterSauvegarde(
+        dossierTravail: container.dossierTravail,
+        cheminMstk: container.cheminFichier,
+        motDePasse: container.motDePasse,
+        cheminDestination: cheminDestination,
+      );
+      if (resultat.succes && avaitAnciennes) {
+        await MstkContainerService.sauvegarder(container);
+      }
+      return resultat;
+    });
+  }
+
+  /// Sauvegarde automatique quotidienne : `null` si rien à faire (déjà
+  /// sauvegardé aujourd'hui), sinon le résultat — y compris un refus
+  /// [BackupResult.motDePasseManquant] si le fichier n'a pas de mot de
+  /// passe.
+  Future<BackupResult?> sauvegardeAutomatiqueSiNecessaire() async {
+    final container = state;
+    if (container == null) return null;
+    final existantes =
+        await BackupService.listerSauvegardes(container.cheminFichier);
+    final maintenant = DateTime.now();
+    final dejaFaite = existantes.any((f) {
+      final m = f.statSync().modified;
+      return m.year == maintenant.year &&
+          m.month == maintenant.month &&
+          m.day == maintenant.day;
+    });
+    if (dejaFaite) return null;
+    return exporterSauvegarde();
+  }
+
+  /// Remplace les données du fichier ouvert par [contenuRestaure]
+  /// (dossier déjà déchiffré par `BackupService.preparerRestauration`),
+  /// réenregistre le `.mstk` (chiffré avec SON mot de passe actuel),
+  /// puis le rouvre : l'utilisateur doit se reconnecter.
+  ///
+  /// En cas d'échec pendant le remplacement, le `.mstk` sur disque n'est
+  /// PAS modifié (il n'est réécrit qu'après une copie complète) : le
+  /// fichier est simplement fermé et l'utilisateur revient à l'accueil.
+  Future<void> restaurerDepuis(Directory contenuRestaure) async {
+    final container = state;
+    if (container == null) return;
+    _arreterAutosave();
+    while (_sauvegardeEnCours) {
+      await Future.delayed(const Duration(milliseconds: 50));
+    }
+    final fichier = File(container.cheminFichier);
+    final motDePasse = container.motDePasse;
+
+    await _ref.read(databaseProvider).close();
+    ActiveContainerContext.definir(null);
+    state = null;
+    _ref.invalidate(databaseProvider);
+
+    try {
+      await BackupService.remplacerContenu(
+          source: contenuRestaure, cible: container.dossierTravail);
+      await MstkContainerService.sauvegarder(container);
+    } finally {
+      await MstkContainerService.fermer(container);
+      _ref.read(sessionProvider.notifier).logout();
+    }
+    await ouvrir(fichier, motDePasse: motDePasse);
   }
 
   /// Enregistre une copie du conteneur ouvert à un autre emplacement,

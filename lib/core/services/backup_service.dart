@@ -1,90 +1,116 @@
 import 'dart:io';
-import 'package:archive/archive_io.dart';
+import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
-import '../../data/local/database.dart';
+import '../constants/db_constants.dart';
+import '../container/mstk_container_service.dart';
+import '../container/mstk_exceptions.dart';
+import '../container/mstk_header.dart';
+import '../container/temp_workspace_service.dart';
 import '../utils/folder_copy_utils.dart';
 
-/// Résultat d'une opération de sauvegarde ou restauration, pour
-/// remonter un message clair à l'utilisateur sans exposer de détails
-/// techniques bruts.
+/// Résultat d'une opération de sauvegarde, pour remonter un message
+/// clair à l'utilisateur sans exposer de détails techniques bruts.
 class BackupResult {
   final bool succes;
   final String message;
   final String? filePath;
 
+  /// Vrai quand la sauvegarde a été refusée parce que le fichier
+  /// `.mstk` ouvert n'a pas de mot de passe (voir [BackupService]).
+  final bool motDePasseManquant;
+
   const BackupResult({
     required this.succes,
     required this.message,
     this.filePath,
+    this.motDePasseManquant = false,
   });
 }
 
-/// Sauvegarde et restauration complètes des données de l'application
-/// (base SQLite + PDF générés + logo entreprise) sous forme d'une
-/// archive ZIP unique, manipulable par un commerçant sans connaissance
-/// technique : un seul fichier à copier sur une clé USB ou un disque
-/// externe.
-class BackupService {
-  BackupService._();
+/// Le fichier choisi pour une restauration ne contient pas de données
+/// MaliStock Pro (aucune base trouvée après déchiffrement/extraction).
+final class SauvegardeInvalideException extends MstkException {
+  const SauvegardeInvalideException(
+      [super.message =
+          'Ce fichier n\'est pas une sauvegarde MaliStock Pro valide.']);
+}
 
-  static const String _backupFolderName = 'sauvegardes';
+/// Sauvegarde et restauration des données d'un fichier `.mstk` ouvert.
+///
+/// Une sauvegarde est un fichier `.mstkbak` au format binaire EXACT
+/// d'un `.mstk` (en-tête + AES-256-GCM, clé dérivée par PBKDF2-HMAC-
+/// SHA256 210 000 itérations) : jamais de base SQLite lisible en clair.
+///
+/// Mot de passe OBLIGATOIRE : la clé embarquée (fichier sans mot de
+/// passe) n'est pas une vraie protection — une sauvegarde sur clé USB
+/// perdue doit rester illisible. Sans mot de passe sur le fichier
+/// ouvert, toute sauvegarde est refusée ([BackupResult.motDePasseManquant]).
+///
+/// Les sauvegardes sont rangées À CÔTÉ du `.mstk`, dans
+/// [nomDossierSauvegardes] — jamais dans le dossier de travail (sinon
+/// elles seraient réembarquées dans le `.mstk` à chaque enregistrement).
+abstract final class BackupService {
+  static const String extension = 'mstkbak';
+  static const String nomDossierSauvegardes = 'Sauvegardes MaliStock';
+  static const int longueurMinimaleMotDePasse = 8;
 
-  /// Crée une archive ZIP horodatée contenant tout le dossier de
-  /// données de l'application, et retourne son chemin.
+  /// Ancien emplacement (dans le dossier de travail) des sauvegardes
+  /// `.zip` EN CLAIR des versions précédentes — voir
+  /// [migrerAnciennesSauvegardes].
+  static const String ancienDossierSauvegardes = 'sauvegardes';
+
+  static Directory dossierParDefaut(String cheminMstk) =>
+      Directory(p.join(p.dirname(cheminMstk), nomDossierSauvegardes));
+
+  static String _prefixe(String cheminMstk) =>
+      '${p.basenameWithoutExtension(cheminMstk)}_sauvegarde_';
+
+  static String nomFichierSauvegarde(String cheminMstk, DateTime date) =>
+      '${_prefixe(cheminMstk)}${formatHorodatage(date)}.$extension';
+
+  static bool _aUnMotDePasse(String? motDePasse) =>
+      motDePasse != null && motDePasse.isNotEmpty;
+
+  static const _resultatMotDePasseManquant = BackupResult(
+    succes: false,
+    motDePasseManquant: true,
+    message: 'Votre fichier n\'a pas de mot de passe : définissez-en un '
+        '(Paramètres > Sauvegarde) pour pouvoir créer des sauvegardes '
+        'chiffrées.',
+  );
+
+  /// Crée une sauvegarde chiffrée de [dossierTravail] à
+  /// [cheminDestination], ou par défaut dans [dossierParDefaut].
   ///
-  /// [db] est nécessaire pour forcer un point de cohérence SQLite
-  /// (checkpoint WAL) avant la copie, afin que le fichier .sqlite
-  /// inclus dans l'archive ne soit jamais à moitié écrit.
-  static Future<BackupResult> exporterSauvegarde(AppDatabase db) async {
+  /// L'appelant doit avoir fait `PRAGMA wal_checkpoint(FULL)` avant.
+  static Future<BackupResult> exporterSauvegarde({
+    required Directory dossierTravail,
+    required String cheminMstk,
+    required String? motDePasse,
+    String? cheminDestination,
+  }) async {
+    if (!_aUnMotDePasse(motDePasse)) return _resultatMotDePasseManquant;
     try {
-      // Force l'écriture de toute donnée en mémoire tampon sur le
-      // disque avant de copier le fichier .sqlite. Sans effet si la
-      // base n'est pas en mode WAL, donc toujours sûr à appeler.
-      await db.customStatement('PRAGMA wal_checkpoint(FULL)');
+      await migrerAnciennesSauvegardes(
+        dossierTravail: dossierTravail,
+        cheminMstk: cheminMstk,
+        motDePasse: motDePasse!,
+      );
 
-      final dataDir = Directory(await AppDatabase.getDatabaseDirectory());
-      if (!await dataDir.exists()) {
-        return const BackupResult(
-          succes: false,
-          message: 'Aucune donnée à sauvegarder pour le moment.',
-        );
-      }
-
-      final backupDir =
-          Directory(p.join(dataDir.path, _backupFolderName));
-      if (!await backupDir.exists()) {
-        await backupDir.create(recursive: true);
-      }
-
-      final horodatage = _formatHorodatage(DateTime.now());
-      final nomFichier = 'sauvegarde_$horodatage.zip';
-      final cheminArchive = p.join(backupDir.path, nomFichier);
-
-      final encoder = ZipFileEncoder();
-      encoder.create(cheminArchive);
-
-      // Parcourt tout le dossier de données SAUF le dossier des
-      // sauvegardes lui-même, pour ne pas imbriquer une sauvegarde
-      // dans la suivante indéfiniment.
-      final entries = dataDir.listSync(recursive: false);
-      for (final entry in entries) {
-        final nom = p.basename(entry.path);
-        if (nom == _backupFolderName) continue;
-
-        if (entry is Directory) {
-          encoder.addDirectory(entry, includeDirName: true);
-        } else if (entry is File) {
-          encoder.addFile(entry);
-        }
-      }
-
-      encoder.close();
-
+      final destination = cheminDestination ??
+          p.join(dossierParDefaut(cheminMstk).path,
+              nomFichierSauvegarde(cheminMstk, DateTime.now()));
+      await MstkContainerService.exporterDossierChiffre(
+        dossierSource: dossierTravail,
+        cheminDestination: destination,
+        motDePasse: motDePasse,
+        exclureALaRacine: {ancienDossierSauvegardes},
+      );
       return BackupResult(
         succes: true,
-        message: 'Sauvegarde créée avec succès.',
-        filePath: cheminArchive,
+        message: 'Sauvegarde chiffrée créée avec succès.',
+        filePath: destination,
       );
     } catch (e) {
       return BackupResult(
@@ -94,171 +120,183 @@ class BackupService {
     }
   }
 
-  /// Restaure une archive ZIP préalablement créée par
-  /// [exporterSauvegarde], en écrasant les données actuelles.
-  ///
-  /// IMPORTANT : [db] est fermée explicitement avant toute
-  /// manipulation de fichiers. Sur Windows, un dossier contenant un
-  /// fichier encore ouvert par un processus (ici la connexion SQLite
-  /// active de l'application) ne peut être ni renommé ni déplacé —
-  /// c'est la cause exacte de l'erreur "Accès refusé (errno=5)"
-  /// observée en production. Fermer la connexion avant de toucher
-  /// aux fichiers élimine ce verrou.
-  ///
-  /// L'application DOIT être redémarrée après cet appel : la
-  /// connexion fermée ici ne sera jamais rouverte côté code, pour
-  /// éviter tout risque d'incohérence avec une base déjà partiellement
-  /// remplacée pendant que l'app continue de tourner.
-  static Future<BackupResult> restaurerSauvegarde(
-      String cheminZip, AppDatabase db) async {
-    try {
-      final fichierZip = File(cheminZip);
-      if (!await fichierZip.exists()) {
-        return const BackupResult(
-          succes: false,
-          message: 'Le fichier de sauvegarde sélectionné est introuvable.',
-        );
-      }
-
-      // Ferme la connexion SQLite active AVANT toute manipulation de
-      // fichiers, pour libérer le verrou Windows sur malistock_pro.sqlite.
-      // Sans cette étape, tout déplacement/renommage du dossier de
-      // données échoue avec "Accès refusé" sur Windows.
-      await db.close();
-
-      final dataDir = Directory(await AppDatabase.getDatabaseDirectory());
-
-      // Sauvegarde de sécurité du dossier actuel avant restauration,
-      // au cas où l'archive sélectionnée serait corrompue ou invalide
-      // — on ne veut jamais perdre les données actuelles sans filet.
-      //
-      // Copie fichier par fichier plutôt que renommer le dossier
-      // entier : plus robuste face aux verrous Windows résiduels
-      // (antivirus, indexation Windows Search...) qui peuvent encore
-      // tenir un descripteur ouvert sur un sous-fichier même après
-      // la fermeture de la connexion Drift elle-même.
-      if (await dataDir.exists()) {
-        final dossierSecours = Directory(
-            '${dataDir.path}_avant_restauration_${_formatHorodatage(DateTime.now())}');
-        await copierDossierDonneesApp(dataDir, dossierSecours);
-        await _supprimerDossierAvecRetry(dataDir);
-      }
-
-      await Directory(dataDir.path).create(recursive: true);
-
-      final bytes = await fichierZip.readAsBytes();
-      final archive = ZipDecoder().decodeBytes(bytes);
-
-      for (final fichier in archive) {
-        final cheminSortie = p.normalize(p.join(dataDir.path, fichier.name));
-        // Rejette toute entrée d'archive dont le chemin résultant sort
-        // du dossier de données (ex: nom contenant "..\" ou un chemin
-        // absolu) — protection contre une archive "zip slip" forgée
-        // qui écrirait un fichier arbitraire ailleurs sur le disque.
-        if (!p.isWithin(dataDir.path, cheminSortie)) {
-          continue;
-        }
-        if (fichier.isFile) {
-          final contenu = fichier.content;
-          final fichierSortie = File(cheminSortie);
-          await fichierSortie.create(recursive: true);
-          if (contenu is List<int>) {
-            await fichierSortie.writeAsBytes(contenu);
-          }
-        } else {
-          await Directory(cheminSortie).create(recursive: true);
-        }
-      }
-
-      return const BackupResult(
-        succes: true,
-        message:
-            'Sauvegarde restaurée. Fermez puis relancez l\'application pour appliquer les données restaurées.',
-      );
-    } catch (e) {
-      return BackupResult(
-        succes: false,
-        message: 'Erreur lors de la restauration : $e',
-      );
-    }
-  }
-
-  /// Supprime un dossier avec plusieurs tentatives espacées : sur
-  /// Windows, un fichier peut rester verrouillé quelques centaines de
-  /// millisecondes après la fermeture de la connexion qui l'utilisait
-  /// (l'OS libère le descripteur de façon asynchrone). Réessayer
-  /// évite un échec ponctuel qui n'a aucune cause réelle persistante.
-  static Future<void> _supprimerDossierAvecRetry(Directory dossier) async {
-    for (var tentative = 0; tentative < 5; tentative++) {
-      try {
-        await dossier.delete(recursive: true);
-        return;
-      } catch (_) {
-        await Future.delayed(Duration(milliseconds: 300 * (tentative + 1)));
-      }
-    }
-    // Dernière tentative sans rattraper l'erreur : si ça échoue
-    // encore, l'appelant doit le savoir plutôt qu'échouer
-    // silencieusement plus loin dans la restauration.
-    await dossier.delete(recursive: true);
-  }
-
-  /// Liste les sauvegardes déjà créées, les plus récentes en premier.
-  static Future<List<File>> listerSauvegardes() async {
-    final dataDir = Directory(await AppDatabase.getDatabaseDirectory());
-    final backupDir = Directory(p.join(dataDir.path, _backupFolderName));
-    if (!await backupDir.exists()) return [];
-
-    final fichiers = backupDir
+  /// Sauvegardes `.mstkbak` de ce fichier `.mstk` dans
+  /// [dossierParDefaut], les plus récentes en premier.
+  static Future<List<File>> listerSauvegardes(String cheminMstk) async {
+    final dossier = dossierParDefaut(cheminMstk);
+    if (!await dossier.exists()) return [];
+    final prefixe = _prefixe(cheminMstk).toLowerCase();
+    final fichiers = dossier
         .listSync()
         .whereType<File>()
-        .where((f) => f.path.endsWith('.zip'))
+        .where((f) {
+          final nom = p.basename(f.path).toLowerCase();
+          return nom.startsWith(prefixe) && nom.endsWith('.$extension');
+        })
         .toList();
-    fichiers.sort((a, b) =>
-        b.statSync().modified.compareTo(a.statSync().modified));
+    fichiers.sort(
+        (a, b) => b.statSync().modified.compareTo(a.statSync().modified));
     return fichiers;
   }
 
-  static String _formatHorodatage(DateTime date) {
-    final annee = date.year.toString().padLeft(4, '0');
-    final mois = date.month.toString().padLeft(2, '0');
-    final jour = date.day.toString().padLeft(2, '0');
-    final heure = date.hour.toString().padLeft(2, '0');
-    final minute = date.minute.toString().padLeft(2, '0');
-    return '$annee-$mois-${jour}_$heure$minute';
-  }
-
-  /// Déclenche une sauvegarde automatique silencieuse si aucune
-  /// sauvegarde (manuelle ou automatique) n'a déjà été faite
-  /// aujourd'hui. Conçue pour être appelée une fois au lancement de
-  /// l'application, sans bloquer ni notifier l'utilisateur en cas de
-  /// succès — seul un échec mérite d'être signalé, pour ne pas
-  /// laisser le commerçant croire que ses données sont protégées
-  /// alors que la sauvegarde a réellement échoué.
-  ///
-  /// Ne remplace jamais la sauvegarde manuelle : c'est un filet de
-  /// sécurité supplémentaire, pas le seul mécanisme de sauvegarde.
-  static Future<BackupResult?> sauvegarderAutomatiquementSiNecessaire(
-      AppDatabase db) async {
+  /// Sauvegarde automatique quotidienne : ne fait rien (`null`) si une
+  /// sauvegarde existe déjà aujourd'hui.
+  static Future<BackupResult?> sauvegarderAutomatiquementSiNecessaire({
+    required Directory dossierTravail,
+    required String cheminMstk,
+    required String? motDePasse,
+  }) async {
+    if (!_aUnMotDePasse(motDePasse)) return _resultatMotDePasseManquant;
     try {
-      final sauvegardesExistantes = await listerSauvegardes();
+      final existantes = await listerSauvegardes(cheminMstk);
       final aujourdHui = DateTime.now();
-
-      final dejaSauvegardeAujourdHui = sauvegardesExistantes.any((fichier) {
-        final modifie = fichier.statSync().modified;
-        return modifie.year == aujourdHui.year &&
-            modifie.month == aujourdHui.month &&
-            modifie.day == aujourdHui.day;
+      final dejaFaite = existantes.any((f) {
+        final m = f.statSync().modified;
+        return m.year == aujourdHui.year &&
+            m.month == aujourdHui.month &&
+            m.day == aujourdHui.day;
       });
-
-      if (dejaSauvegardeAujourdHui) return null;
-
-      return await exporterSauvegarde(db);
+      if (dejaFaite) return null;
+      return await exporterSauvegarde(
+        dossierTravail: dossierTravail,
+        cheminMstk: cheminMstk,
+        motDePasse: motDePasse,
+      );
     } catch (e) {
       return BackupResult(
         succes: false,
         message: 'Sauvegarde automatique impossible : $e',
       );
     }
+  }
+
+  /// Convertit les anciennes sauvegardes `.zip` EN CLAIR rangées dans
+  /// le dossier de travail (versions précédentes) en `.mstkbak`
+  /// chiffrés dans [dossierParDefaut], puis supprime l'ancien dossier.
+  /// Retourne le nombre de sauvegardes converties.
+  ///
+  /// Après une conversion (> 0), l'appelant doit réenregistrer le
+  /// `.mstk` pour qu'il ne contienne plus ces anciennes archives.
+  static Future<int> migrerAnciennesSauvegardes({
+    required Directory dossierTravail,
+    required String cheminMstk,
+    required String motDePasse,
+  }) async {
+    final ancien =
+        Directory(p.join(dossierTravail.path, ancienDossierSauvegardes));
+    if (!await ancien.exists()) return 0;
+
+    var convertis = 0;
+    final zips = ancien
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.toLowerCase().endsWith('.zip'));
+    for (final zip in zips) {
+      final date = zip.statSync().modified;
+      final destination = p.join(dossierParDefaut(cheminMstk).path,
+          nomFichierSauvegarde(cheminMstk, date));
+      if (!File(destination).existsSync()) {
+        await MstkContainerService.chiffrerZipVersFichier(
+          zipBytes: await zip.readAsBytes(),
+          cheminDestination: destination,
+          motDePasse: motDePasse,
+        );
+        await File(destination).setLastModified(date);
+      }
+      convertis++;
+    }
+    await TempWorkspaceService.supprimerDossier(ancien);
+    return convertis;
+  }
+
+  /// Indique si [cheminSauvegarde] exige un mot de passe pour être lu
+  /// (toujours faux pour une ancienne sauvegarde `.zip` en clair).
+  static Future<bool> exigeMotDePasse(String cheminSauvegarde) async {
+    if (cheminSauvegarde.toLowerCase().endsWith('.zip')) return false;
+    final raf = await File(cheminSauvegarde).open();
+    try {
+      final entete =
+          Uint8List.fromList(await raf.read(MstkHeader.headerLength));
+      return MstkHeader.decode(entete).motDePasseRequis;
+    } finally {
+      await raf.close();
+    }
+  }
+
+  /// Déchiffre (ou extrait, pour une ancienne `.zip`) [cheminSauvegarde]
+  /// dans un nouveau dossier temporaire et vérifie qu'il contient bien
+  /// une base MaliStock Pro. L'appelant doit supprimer le dossier
+  /// retourné (`TempWorkspaceService.supprimerDossier`) une fois utilisé.
+  ///
+  /// Lève [MstkAuthentificationException] si le mot de passe est faux,
+  /// [SauvegardeInvalideException] si le contenu n'est pas reconnu.
+  static Future<Directory> preparerRestauration(
+    String cheminSauvegarde, {
+    String? motDePasse,
+  }) async {
+    final dossier = await TempWorkspaceService.creerDossier();
+    try {
+      final octets = await File(cheminSauvegarde).readAsBytes();
+      if (cheminSauvegarde.toLowerCase().endsWith('.zip')) {
+        MstkContainerService.extraireZipEnClair(octets, dossier);
+      } else {
+        await MstkContainerService.dechiffrerVersDossier(
+          octetsFichier: octets,
+          cible: dossier,
+          motDePasse: motDePasse,
+        );
+      }
+      // Une ancienne sauvegarde peut elle-même contenir d'anciennes
+      // sauvegardes en clair : jamais réintroduites.
+      final imbriquees =
+          Directory(p.join(dossier.path, ancienDossierSauvegardes));
+      if (await imbriquees.exists()) await imbriquees.delete(recursive: true);
+
+      if (!File(p.join(dossier.path, DbConstants.dbFileName)).existsSync()) {
+        throw const SauvegardeInvalideException();
+      }
+      return dossier;
+    } catch (_) {
+      await TempWorkspaceService.supprimerDossier(dossier);
+      rethrow;
+    }
+  }
+
+  /// Remplace tout le contenu de [cible] (dossier de travail, connexion
+  /// SQLite FERMÉE) par les données reconnues de [source].
+  static Future<void> remplacerContenu({
+    required Directory source,
+    required Directory cible,
+  }) async {
+    for (final entite in cible.listSync(recursive: false)) {
+      if (entite is Directory) {
+        await TempWorkspaceService.supprimerDossier(entite);
+      } else {
+        await _supprimerFichierAvecRetry(File(entite.path));
+      }
+    }
+    final ignores = await copierDossierDonneesApp(source, cible);
+    if (ignores.isNotEmpty) {
+      throw FileSystemException(
+          'Copie incomplète de la sauvegarde', ignores.first);
+    }
+  }
+
+  static Future<void> _supprimerFichierAvecRetry(File fichier) async {
+    for (var tentative = 0; tentative < 5; tentative++) {
+      try {
+        await fichier.delete();
+        return;
+      } catch (_) {
+        await Future.delayed(Duration(milliseconds: 300 * (tentative + 1)));
+      }
+    }
+    await fichier.delete();
+  }
+
+  static String formatHorodatage(DateTime date) {
+    String d2(int v) => v.toString().padLeft(2, '0');
+    return '${date.year.toString().padLeft(4, '0')}-${d2(date.month)}-'
+        '${d2(date.day)}_${d2(date.hour)}${d2(date.minute)}${d2(date.second)}';
   }
 }

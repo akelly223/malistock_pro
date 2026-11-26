@@ -184,6 +184,65 @@ abstract final class MstkContainerService {
     _cheminsOuverts.remove(_cle(File(container.cheminFichier)));
   }
 
+  // ─── Fichiers chiffrés autonomes (sauvegardes `.mstkbak`) ────────
+  //
+  // Même format binaire exact qu'un `.mstk` (en-tête + AES-256-GCM),
+  // mais sans verrou ni dossier de travail : simple écriture/lecture
+  // ponctuelle d'un fichier chiffré.
+
+  /// Zippe [dossierSource] (sauf les entrées de premier niveau dont le
+  /// nom figure dans [exclureALaRacine]), le chiffre avec [motDePasse]
+  /// et l'écrit atomiquement à [cheminDestination].
+  static Future<void> exporterDossierChiffre({
+    required Directory dossierSource,
+    required String cheminDestination,
+    required String motDePasse,
+    Set<String> exclureALaRacine = const {},
+  }) async {
+    await Directory(p.dirname(cheminDestination)).create(recursive: true);
+    await _ecrireContainer(
+      cheminDestination: cheminDestination,
+      dossierSource: dossierSource,
+      motDePasse: motDePasse,
+      exclureALaRacine: exclureALaRacine,
+    );
+  }
+
+  /// Chiffre un zip déjà construit ([zipBytes]) vers [cheminDestination]
+  /// (utilisé pour convertir les anciennes sauvegardes `.zip` en clair).
+  static Future<void> chiffrerZipVersFichier({
+    required Uint8List zipBytes,
+    required String cheminDestination,
+    required String motDePasse,
+  }) async {
+    await Directory(p.dirname(cheminDestination)).create(recursive: true);
+    final octetsFichier = await compute(
+      _construireContainerEnArrierePlan,
+      _ParametresEcriture(motDePasse: motDePasse, zipBytes: zipBytes),
+    );
+    final cheminTmp = '$cheminDestination.tmp';
+    await File(cheminTmp).writeAsBytes(octetsFichier, flush: true);
+    await File(cheminTmp).rename(cheminDestination);
+  }
+
+  /// Déchiffre [octetsFichier] (format `.mstk`/`.mstkbak`) et extrait
+  /// son contenu dans [cible], avec la garde anti « zip slip ».
+  static Future<void> dechiffrerVersDossier({
+    required Uint8List octetsFichier,
+    required Directory cible,
+    String? motDePasse,
+  }) {
+    return compute(
+      _dechiffrerEtExtraireEnArrierePlan,
+      _ParametresLecture(octetsFichier, motDePasse, cible.path),
+    );
+  }
+
+  /// Extrait un zip en clair (anciennes sauvegardes) dans [cible], avec
+  /// la même garde anti « zip slip » que les fichiers chiffrés.
+  static void extraireZipEnClair(Uint8List zipBytes, Directory cible) =>
+      _extraireZip(zipBytes, cible);
+
   // ─── Verrouillage ────────────────────────────────────────────────
 
   static Future<RandomAccessFile> _verrouiller(File fichier) async {
@@ -203,6 +262,7 @@ abstract final class MstkContainerService {
     required Directory dossierSource,
     required String? motDePasse,
     RandomAccessFile? remplacerFichierVerrouille,
+    Set<String> exclureALaRacine = const {},
   }) async {
     // Zip (I/O + compression synchrones) + chiffrement (PBKDF2
     // potentiellement plusieurs secondes en pur Dart, voir MstkCrypto)
@@ -211,7 +271,11 @@ abstract final class MstkContainerService {
     // (CloseSaveGuard) qui doivent rester instantanées côté utilisateur.
     final octetsFichier = await compute(
       _construireContainerEnArrierePlan,
-      _ParametresEcriture(dossierSource.path, motDePasse),
+      _ParametresEcriture(
+        motDePasse: motDePasse,
+        dossierSourcePath: dossierSource.path,
+        exclureALaRacine: exclureALaRacine.toList(),
+      ),
     );
 
     final cheminTmp = '$cheminDestination.tmp';
@@ -230,12 +294,17 @@ abstract final class MstkContainerService {
   // ─── Zip en mémoire (réutilise le principe de BackupService, sans
   // passer par un fichier .zip intermédiaire sur disque) ───────────
 
-  static Uint8List _zipperDossier(Directory dossier) {
+  static Uint8List _zipperDossier(Directory dossier,
+      {List<String> exclureALaRacine = const []}) {
+    final exclus = exclureALaRacine.map((e) => e.toLowerCase()).toSet();
     final archive = Archive();
     for (final entite in dossier.listSync(recursive: true)) {
       if (entite is! File) continue;
       final cheminRelatif =
           p.relative(entite.path, from: dossier.path).replaceAll('\\', '/');
+      if (exclus.contains(cheminRelatif.split('/').first.toLowerCase())) {
+        continue;
+      }
       final octets = entite.readAsBytesSync();
       archive.addFile(ArchiveFile(cheminRelatif, octets.length, octets));
     }
@@ -280,18 +349,31 @@ abstract final class MstkContainerService {
 /// Paramètres de [_construireContainerEnArrierePlan] : uniquement des
 /// types simples, transférables entre isolates.
 class _ParametresEcriture {
-  final String dossierSourcePath;
   final String? motDePasse;
-  const _ParametresEcriture(this.dossierSourcePath, this.motDePasse);
+
+  /// Dossier à zipper, OU [zipBytes] déjà construit (exactement un des
+  /// deux).
+  final String? dossierSourcePath;
+  final Uint8List? zipBytes;
+  final List<String> exclureALaRacine;
+  const _ParametresEcriture({
+    required this.motDePasse,
+    this.dossierSourcePath,
+    this.zipBytes,
+    this.exclureALaRacine = const [],
+  });
 }
 
-/// Zippe [_ParametresEcriture.dossierSourcePath] et le chiffre :
-/// retourne l'en-tête + ciphertext prêts à être écrits tels quels dans
-/// le fichier `.mstk`.
+/// Zippe [_ParametresEcriture.dossierSourcePath] (ou reprend
+/// [_ParametresEcriture.zipBytes]) et le chiffre : retourne l'en-tête +
+/// ciphertext prêts à être écrits tels quels dans le fichier `.mstk`.
 Future<Uint8List> _construireContainerEnArrierePlan(
     _ParametresEcriture params) async {
-  final zipBytes =
-      MstkContainerService._zipperDossier(Directory(params.dossierSourcePath));
+  final zipBytes = params.zipBytes ??
+      MstkContainerService._zipperDossier(
+        Directory(params.dossierSourcePath!),
+        exclureALaRacine: params.exclureALaRacine,
+      );
   final chiffre =
       await MstkCrypto.chiffrer(zipBytes, motDePasse: params.motDePasse);
 
