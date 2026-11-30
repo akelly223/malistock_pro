@@ -106,3 +106,27 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
+
+# Runtime Microsoft Visual C++ (msvcp140 / vcruntime140 / vcruntime140_1) :
+# absent d'un Windows neuf, sans lui l'appli affiche « VCRUNTIME140_1.dll
+# est introuvable ». Copié à côté du .exe à chaque compilation pour que le
+# dossier Release fonctionne seul, même sans l'installateur Inno Setup.
+# CMake de Visual Studio tourne en 32 bits : Windows lui cache alors les
+# vraies DLL 64 bits de System32 (redirection vers SysWOW64). « Sysnative »
+# permet d'y accéder ; repli sur System32 si CMake est en 64 bits.
+file(TO_CMAKE_PATH "$ENV{windir}" WINDOWS_DIR)
+if(EXISTS "${WINDOWS_DIR}/Sysnative/vcruntime140_1.dll")
+  set(VC_RUNTIME_DIR "${WINDOWS_DIR}/Sysnative")
+else()
+  set(VC_RUNTIME_DIR "${WINDOWS_DIR}/System32")
+endif()
+foreach(VC_DLL msvcp140.dll vcruntime140.dll vcruntime140_1.dll)
+  if(EXISTS "${VC_RUNTIME_DIR}/${VC_DLL}")
+    install(FILES "${VC_RUNTIME_DIR}/${VC_DLL}"
+      DESTINATION "${CMAKE_INSTALL_PREFIX}"
+      CONFIGURATIONS Profile;Release
+      COMPONENT Runtime)
+  else()
+    message(WARNING "${VC_DLL} introuvable dans ${VC_RUNTIME_DIR}")
+  endif()
+endforeach()

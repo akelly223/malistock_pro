@@ -25,9 +25,23 @@ ignore cette étape.
 ```
 flutter clean
 flutter pub get
-dart run build_runner build --delete-conflicting-outputs
 flutter build windows --release
 ```
+
+> ⚠️ **Ne lancez jamais `dart run build_runner ...`.** Le générateur de code
+> ne fonctionne plus avec la version actuelle de Dart : la commande
+> **supprime** les fichiers `lib/data/local/database.g.dart` et
+> `lib/data/local/daos/*.g.dart`, puis n'arrive pas à les recréer.
+> La compilation échoue alors avec des centaines d'erreurs
+> « The getter 'articlesDao' isn't defined ». Ces fichiers sont enregistrés
+> dans git ; pour les récupérer :
+>
+> ```powershell
+> git ls-files --deleted -- 'lib/*.g.dart' | ForEach-Object { git restore -- $_ }
+> ```
+>
+> Les nouvelles colonnes de la base s'ajoutent en SQL direct dans
+> `database.dart` (voir `_ajouterColonnesCoutRevient`), pas via le générateur.
 
 `--release` est important : contrairement au mode debug utilisé
 jusqu'ici, le mode release est optimisé, démarre plus vite, et c'est

@@ -11,7 +11,7 @@
 
 #define MyAppName "MaliStock Pro"
 #define MyAppShortName "MaliStock Pro"
-; Version lue dans pubspec.yaml (ligne "version: 3.6.0+6", sans le
+; Version lue dans pubspec.yaml (ligne "version: 3.8.0+9", sans le
 ; numéro après le +) : le nom du Setup.exe suit donc tout seul chaque
 ; changement de version, sans recopie à la main ici.
 #define Pubspec FileOpen(AddBackslash(SourcePath) + "..\pubspec.yaml")
@@ -117,17 +117,16 @@ Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs c
 ; Flutter Windows a besoin de msvcp140.dll, vcruntime140.dll et
 ; vcruntime140_1.dll. Ils ne sont PAS présents sur un Windows neuf ou
 ; peu mis à jour : sans eux, le client voit « VCRUNTIME140_1.dll est
-; introuvable » et l'appli ne démarre pas. On les copie donc à côté du
-; .exe (déploiement « app-local » autorisé par Microsoft).
-; Le compilateur Inno Setup est un programme 32 bits : il lit
-; System32 via « Sysnative » pour obtenir les vraies DLL 64 bits.
-#define VcDir AddBackslash(GetEnv("windir")) + "Sysnative"
-#if !FileExists(VcDir + "\vcruntime140_1.dll")
-  #define VcDir AddBackslash(GetEnv("windir")) + "System32"
+; introuvable » et l'appli ne démarre pas.
+; Depuis la 3.8.0, `flutter build windows` les copie lui-même dans le
+; dossier Release (voir la fin de windows/CMakeLists.txt) : la ligne
+; « {#BuildDir}\* » ci-dessus les embarque donc déjà. On vérifie
+; seulement qu'ils sont bien là, pour ne jamais livrer un Setup cassé.
+#if !FileExists(AddBackslash(SourcePath) + BuildDir + "\msvcp140.dll") || \
+    !FileExists(AddBackslash(SourcePath) + BuildDir + "\vcruntime140.dll") || \
+    !FileExists(AddBackslash(SourcePath) + BuildDir + "\vcruntime140_1.dll")
+  #error DLL Visual C++ absentes du dossier Release : relancez "flutter build windows --release" avant de compiler l'installateur.
 #endif
-Source: "{#VcDir}\msvcp140.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#VcDir}\vcruntime140.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#VcDir}\vcruntime140_1.dll"; DestDir: "{app}"; Flags: ignoreversion
 
 [Registry]
 ; Association du format de fichier .mstk : double-cliquer un fichier

@@ -133,20 +133,22 @@ commandes à un client.)
 | `R` | Redémarrer complètement l'application (hot restart) |
 | `q` | Quitter |
 
-### Génération de code (base de données, providers)
+### Génération de code (base de données) — NE PLUS UTILISER
 
-À lancer après avoir modifié une table de la base (`lib/data/local/tables/`),
-un DAO, ou un fichier qui contient `part '....g.dart';` :
-
-```powershell
-dart run build_runner build --delete-conflicting-outputs
-```
-
-Version qui régénère automatiquement à chaque sauvegarde (pratique pendant le travail) :
-
-```powershell
-dart run build_runner watch --delete-conflicting-outputs
-```
+> ⚠️ **Ne lancez jamais `dart run build_runner ...`.** Le générateur de code
+> ne fonctionne plus avec la version actuelle de Dart : la commande
+> **supprime** les fichiers `lib/data/local/database.g.dart` et
+> `lib/data/local/daos/*.g.dart`, puis n'arrive pas à les recréer.
+> La compilation échoue alors avec des centaines d'erreurs
+> « The getter 'articlesDao' isn't defined ». Ces fichiers sont enregistrés
+> dans git ; pour les récupérer :
+>
+> ```powershell
+> git ls-files --deleted -- 'lib/*.g.dart' | ForEach-Object { git restore -- $_ }
+> ```
+>
+> Les nouvelles colonnes de la base s'ajoutent en SQL direct dans
+> `database.dart` (voir `_ajouterColonnesCoutRevient`), pas via le générateur.
 
 ### Construire une version pour les clients
 
@@ -164,12 +166,14 @@ dart run build_runner watch --delete-conflicting-outputs
 ```powershell
 flutter clean
 flutter pub get
-dart run build_runner build --delete-conflicting-outputs
 flutter build windows --release
 ```
 
 Résultat : `build\windows\x64\runner\Release\malistock_pro.exe`
 (+ les `.dll` et le dossier `data\`, indispensables ensemble).
+Les 3 DLL Visual C++ (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`)
+sont copiées automatiquement : le dossier `Release` fonctionne seul,
+même sans passer par Inno Setup (il suffit de le compresser en `.zip`).
 Double-clique dessus pour vérifier qu'il se lance avant de continuer.
 
 **3. Créer l'installateur** (Inno Setup) :
@@ -189,7 +193,7 @@ Procédure détaillée : `installer\PROCEDURE_BUILD.md`.
 | Problème | Commande |
 |---|---|
 | Erreurs bizarres de compilation après une mise à jour | `flutter clean` puis `flutter pub get` |
-| Erreur « ... .g.dart » ou « isn't defined » après modif de la base | `dart run build_runner build --delete-conflicting-outputs` |
+| Erreur « ... .g.dart » ou « isn't defined » (fichiers `.g.dart` supprimés) | `git ls-files --deleted -- 'lib/*.g.dart' \| ForEach-Object { git restore -- $_ }` — **jamais** `build_runner` |
 | Vérifier que Flutter et Visual Studio sont bien installés | `flutter doctor` |
 | Voir les paquets qui ont une nouvelle version | `flutter pub outdated` |
 | Mettre à jour les paquets (prudence : tester après) | `flutter pub upgrade` |

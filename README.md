@@ -47,9 +47,11 @@ Architecture : Clean Architecture simplifiée (`domain` → entités/interfaces,
    ```
    flutter pub get
    ```
-3. Génère le code Drift (fichiers `.g.dart` requis, absents de ce ZIP car auto-générés) :
+3. Les fichiers Drift `.g.dart` sont fournis dans git. **Ne lancez jamais
+   `dart run build_runner`** : le générateur ne fonctionne plus avec le Dart
+   actuel, il supprime ces fichiers sans pouvoir les recréer. S'ils manquent :
    ```
-   dart run build_runner build --delete-conflicting-outputs
+   git ls-files --deleted -- 'lib/*.g.dart' | ForEach-Object { git restore -- $_ }
    ```
 4. Génère le squelette natif Windows s'il manque :
    ```
@@ -68,7 +70,7 @@ Architecture : Clean Architecture simplifiée (`domain` → entités/interfaces,
 
 - **Visual Studio C++ manquant** → l'installer via Visual Studio Installer, relancer `flutter doctor`.
 - **sqlite3_flutter_libs introuvable** → `flutter clean && flutter pub get`.
-- **Conflits build_runner** → toujours utiliser `--delete-conflicting-outputs`.
+- **« The getter 'articlesDao' isn't defined » (des centaines d'erreurs)** → les `.g.dart` ont été supprimés : les récupérer depuis git (étape 3), jamais via `build_runner`.
 - **Premier lancement** : aucun utilisateur n'existe en base, l'écran de connexion proposera automatiquement de créer le compte administrateur.
 
 ## Prochaine étape
