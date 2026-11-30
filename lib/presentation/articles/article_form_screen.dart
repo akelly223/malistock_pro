@@ -129,6 +129,7 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
           actif: true,
           description: description,
           codeBarres: _codeBarresController.text,
+          dernierPrixAchat: _articleExistant!.dernierPrixAchat,
         ));
       } else {
         await repo.createArticle(
@@ -380,6 +381,16 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
                       ),
                     ],
                   ),
+                  if (peutVoirPrixAchat &&
+                      _articleExistant?.dernierPrixAchat != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Prix d\'achat = coût moyen pondéré du stock (mis à jour '
+                      'à chaque achat). Dernier prix payé au fournisseur : '
+                      '${_articleExistant!.dernierPrixAchat!.toStringAsFixed(0)} FCFA',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   AppTextField(
                     label: 'Stock minimum (alerte rupture)',

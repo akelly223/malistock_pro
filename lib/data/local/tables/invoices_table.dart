@@ -64,4 +64,8 @@ class InvoiceItems extends Table {
   /// Désignation libre saisie à la vente (ex: « X1-5Z » pour l'article
   /// générique X). Null : nom de l'article du catalogue. Ajout v23.
   TextColumn get designation => text().nullable()();
+
+  // Colonne SQL `prix_revient_unitaire` (REAL NULL, ajout v25) : coût de
+  // revient figé à la vente, rempli par le trigger
+  // `trg_invoice_items_prix_revient`. Hors schéma Drift (voir DocumentLines).
 }

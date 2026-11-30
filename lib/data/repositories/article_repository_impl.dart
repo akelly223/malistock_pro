@@ -12,6 +12,37 @@ class ArticleRepositoryImpl implements ArticleRepository {
 
   ArticleRepositoryImpl(this.db);
 
+  /// `dernier_prix_achat` est une colonne SQL hors schéma Drift (v25) :
+  /// lue en SQL direct. Absente (base pas encore migrée) → null.
+  Future<double?> _dernierPrixAchat(int articleId) async {
+    try {
+      final row = await db.customSelect(
+        'SELECT dernier_prix_achat FROM articles WHERE id = ?',
+        variables: [Variable.withInt(articleId)],
+      ).getSingleOrNull();
+      return (row?.data['dernier_prix_achat'] as num?)?.toDouble();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<int, double>> _derniersPrixAchat() async {
+    try {
+      final rows = await db
+          .customSelect(
+            'SELECT id, dernier_prix_achat FROM articles '
+            'WHERE dernier_prix_achat IS NOT NULL',
+          )
+          .get();
+      return {
+        for (final r in rows)
+          r.data['id'] as int: (r.data['dernier_prix_achat'] as num).toDouble(),
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
   Future<ArticleEntity> _toEntity(Article a) async {
     String? categorieNom;
     if (a.categorieId != null) {
@@ -39,10 +70,12 @@ class ArticleRepositoryImpl implements ArticleRepository {
       tauxTvaDefaut: a.tauxTvaDefaut,
       description: a.description,
       codeBarres: a.codeBarres,
+      dernierPrixAchat: await _dernierPrixAchat(a.id),
     );
   }
 
   Future<List<ArticleEntity>> _toEntities(List<Article> list) async {
+    final derniers = await _derniersPrixAchat();
     final cats = await db.articlesDao.getAllCategories();
     final catMap = {for (final c in cats) c.id: c.nom};
     return list
@@ -62,6 +95,7 @@ class ArticleRepositoryImpl implements ArticleRepository {
               tauxTvaDefaut: a.tauxTvaDefaut,
               description: a.description,
               codeBarres: a.codeBarres,
+              dernierPrixAchat: derniers[a.id],
             ))
         .toList();
   }
@@ -91,8 +125,8 @@ class ArticleRepositoryImpl implements ArticleRepository {
     final code = saisie.trim();
     final codeBarres = canoniserCodeBarres(code);
     if (codeBarres == null) return null;
-    final a = await db.articlesDao
-        .trouverParScan(codeBarres: codeBarres, code: code);
+    final a =
+        await db.articlesDao.trouverParScan(codeBarres: codeBarres, code: code);
     if (a == null) return null;
     return _toEntity(a);
   }

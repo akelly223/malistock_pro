@@ -26,7 +26,8 @@ class DashboardRepositoryImpl implements DashboardRepository {
   DashboardRepositoryImpl(this.db);
 
   /// Lignes de vente unifiées V1 + V2, une ligne par ligne de document,
-  /// enrichies du coût d'achat courant de l'article. Base commune à
+  /// enrichies du coût de revient figé au moment de la vente (logique
+  /// Sage, v25) — ou, à défaut, du coût courant de l'article. Base commune à
   /// TOUTES les statistiques du tableau de bord (CA, bénéfice, top
   /// articles, articles dormants, top clients, graphiques). `doc_key`
   /// préfixe l'id par sa source (v1/v2) : les espaces d'id `invoices`
@@ -36,7 +37,8 @@ class DashboardRepositoryImpl implements DashboardRepository {
     SELECT 'v2-' || dl.document_id AS doc_key, dl.article_id AS article_id,
            dl.quantite AS quantite, dl.total_ht AS total_ht,
            dl.total_ttc AS total_ttc, cd.date_creation AS date_vente,
-           cd.client_id AS client_id, a.prix_achat AS prix_achat
+           cd.client_id AS client_id,
+           COALESCE(dl.prix_revient_unitaire, a.prix_achat) AS prix_achat
     FROM document_lines dl
     JOIN commercial_documents cd ON dl.document_id = cd.id
     JOIN articles a ON a.id = dl.article_id
@@ -46,7 +48,8 @@ class DashboardRepositoryImpl implements DashboardRepository {
     SELECT 'v1-' || ii.invoice_id AS doc_key, ii.article_id AS article_id,
            ii.quantite AS quantite, ii.total_ligne AS total_ht,
            ii.total_ligne AS total_ttc, i.date_creation AS date_vente,
-           i.client_id AS client_id, a.prix_achat AS prix_achat
+           i.client_id AS client_id,
+           COALESCE(ii.prix_revient_unitaire, a.prix_achat) AS prix_achat
     FROM invoice_items ii
     JOIN invoices i ON ii.invoice_id = i.id
     JOIN articles a ON a.id = ii.article_id

@@ -17,7 +17,14 @@ class Articles extends Table {
   IntColumn get categorieId =>
       integer().nullable().references(Categories, #id)();
 
+  /// Coût de revient = coût moyen unitaire pondéré (CMUP, comme Sage) :
+  /// recalculé à chaque entrée en stock par achat, voir `CmupCalculator`.
   RealColumn get prixAchat => real().withDefault(const Constant(0))();
+
+  // Colonne SQL `dernier_prix_achat` (REAL NULL, ajout v25) : dernier prix
+  // payé au fournisseur. Volontairement HORS du schéma Drift (gérée en SQL
+  // direct, voir `_ajouterColonnesCoutRevient` dans database.dart) car le
+  // générateur de code ne tourne plus avec le SDK Dart actuel.
 
   RealColumn get prixVente => real()();
 

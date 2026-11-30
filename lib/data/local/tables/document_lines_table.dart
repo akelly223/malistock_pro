@@ -38,4 +38,9 @@ class DocumentLines extends Table {
   IntColumn get position => integer().withDefault(const Constant(0))();
 
   TextColumn get notesLigne => text().nullable()();
+
+  // Colonne SQL `prix_revient_unitaire` (REAL NULL, ajout v25) : coût de
+  // revient (CMUP) figé au moment de la vente, comme Sage. Remplie par le
+  // trigger `trg_document_lines_prix_revient`. Hors schéma Drift (voir
+  // `_ajouterColonnesCoutRevient` dans database.dart).
 }

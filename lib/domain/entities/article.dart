@@ -6,8 +6,12 @@ class ArticleEntity {
   final String nom;
   final int? categorieId;
   final String? categorieNom;
+  /// Coût de revient = coût moyen pondéré (CMUP), recalculé à chaque achat.
   final double prixAchat;
   final double prixVente;
+
+  /// Dernier prix payé au fournisseur (null si aucun achat enregistré).
+  final double? dernierPrixAchat;
   final double stockMinimum;
   final double stockTotal;
   final DateTime dateCreation;
@@ -35,6 +39,7 @@ class ArticleEntity {
     this.tauxTvaDefaut = 18,
     this.description,
     this.codeBarres,
+    this.dernierPrixAchat,
   });
 
   ArticleEntity copyWith({
@@ -60,6 +65,7 @@ class ArticleEntity {
         tauxTvaDefaut: tauxTvaDefaut,
         description: description,
         codeBarres: codeBarres ?? this.codeBarres,
+        dernierPrixAchat: dernierPrixAchat,
       );
 
   /// Stock totalement épuisé (0 unité).

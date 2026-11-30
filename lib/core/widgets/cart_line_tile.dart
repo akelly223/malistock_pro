@@ -22,12 +22,19 @@ class CartLineTile extends StatefulWidget {
   /// n'a lieu et où dépasser le stock actuel n'est pas une erreur.
   final double? stockDisponible;
 
+  /// Coût de revient unitaire (CMUP) de l'article. Si renseigné et que le
+  /// prix net de la ligne est inférieur, un avertissement « vente à perte »
+  /// s'affiche (sans bloquer, comme le contrôle de marge de Sage). Laissé
+  /// à null pour les utilisateurs qui ne doivent pas voir les prix d'achat.
+  final double? coutRevient;
+
   const CartLineTile({
     super.key,
     required this.item,
     required this.onChanged,
     required this.onRemove,
     this.stockDisponible,
+    this.coutRevient,
   });
 
   @override
@@ -143,6 +150,11 @@ class _CartLineTileState extends State<CartLineTile> {
   Widget build(BuildContext context) {
     final stockInsuffisant = widget.stockDisponible != null &&
         widget.item.quantite > widget.stockDisponible!;
+    final cout = widget.coutRevient;
+    final prixNet = widget.item.quantite > 0
+        ? widget.item.totalLigne / widget.item.quantite
+        : widget.item.prixUnitaire;
+    final venteAPerte = cout != null && cout > 0 && prixNet < cout;
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -304,6 +316,27 @@ class _CartLineTileState extends State<CartLineTile> {
                     color: AppColors.danger,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (venteAPerte) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(Icons.warning_amber_rounded,
+                    size: 16, color: Colors.orange),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Vente à perte : prix inférieur au coût de revient '
+                    '(${CurrencyFormatter.format(cout)})',
+                    style: const TextStyle(
+                      color: Colors.orange,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],

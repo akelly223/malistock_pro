@@ -110,17 +110,19 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(QueryExecutor executor) : super(executor);
 
   @override
-  int get schemaVersion => 24;
+  int get schemaVersion => 25;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (Migrator m) async {
-          _log('onCreate → schemaVersion $schemaVersion : création de toutes les tables');
+          _log(
+              'onCreate → schemaVersion $schemaVersion : création de toutes les tables');
           await m.createAll();
           await _creerIndexesPerformance();
+          await _ajouterColonnesCoutRevient();
+          await _creerTriggersPrixRevient();
           _log('onCreate terminé avec succès');
         },
-
         onUpgrade: (Migrator m, int from, int to) async {
           _log('onUpgrade : migration de v$from vers v$to');
 
@@ -132,15 +134,18 @@ class AppDatabase extends _$AppDatabase {
 
           if (from < 2) {
             _log('Migration v2 : achats fournisseurs');
-            await _creerTableSiAbsente('purchases', () => m.createTable(purchases));
-            await _creerTableSiAbsente('purchase_items', () => m.createTable(purchaseItems));
+            await _creerTableSiAbsente(
+                'purchases', () => m.createTable(purchases));
+            await _creerTableSiAbsente(
+                'purchase_items', () => m.createTable(purchaseItems));
             await _ajouterColonneSiAbsente('payments', 'purchase_id',
                 'ALTER TABLE payments ADD COLUMN purchase_id INTEGER NULL REFERENCES purchases(id)');
           }
 
           if (from < 3) {
             _log('Migration v3 : paramètres entreprise');
-            await _creerTableSiAbsente('app_settings', () => m.createTable(appSettings));
+            await _creerTableSiAbsente(
+                'app_settings', () => m.createTable(appSettings));
           }
 
           if (from < 4) {
@@ -149,13 +154,16 @@ class AppDatabase extends _$AppDatabase {
                 "ALTER TABLE app_settings ADD COLUMN email TEXT NULL");
             await _ajouterColonneSiAbsente('app_settings', 'slogan',
                 "ALTER TABLE app_settings ADD COLUMN slogan TEXT NULL");
-            await _ajouterColonneSiAbsente('app_settings', 'commentaire_pied_de_page',
+            await _ajouterColonneSiAbsente(
+                'app_settings',
+                'commentaire_pied_de_page',
                 "ALTER TABLE app_settings ADD COLUMN commentaire_pied_de_page TEXT NOT NULL DEFAULT 'Merci pour votre confiance. Revenez bientot.'");
           }
 
           if (from < 5) {
             _log('Migration v5 : compteurs de numérotation robuste');
-            await _creerTableSiAbsente('document_counters', () => m.createTable(documentCounters));
+            await _creerTableSiAbsente(
+                'document_counters', () => m.createTable(documentCounters));
             await _initialiserCompteursDepuisExistant();
           }
 
@@ -173,8 +181,8 @@ class AppDatabase extends _$AppDatabase {
             // ── Nouvelles tables ─────────────────────────────────────────────
             await _creerTableSiAbsente(
                 'tva_rates', () => m.createTable(tvaRates));
-            await _creerTableSiAbsente(
-                'commercial_documents', () => m.createTable(commercialDocuments));
+            await _creerTableSiAbsente('commercial_documents',
+                () => m.createTable(commercialDocuments));
             await _creerTableSiAbsente(
                 'document_lines', () => m.createTable(documentLines));
             await _creerTableSiAbsente(
@@ -338,7 +346,8 @@ class AppDatabase extends _$AppDatabase {
           }
 
           if (from < 8) {
-            _log('Migration v8 : NIF, RCCM, IFU, TVA, devise, signature, cachet');
+            _log(
+                'Migration v8 : NIF, RCCM, IFU, TVA, devise, signature, cachet');
             await _ajouterColonneSiAbsente('app_settings', 'nif',
                 'ALTER TABLE app_settings ADD COLUMN nif TEXT NULL');
             await _ajouterColonneSiAbsente('app_settings', 'rccm',
@@ -376,7 +385,8 @@ class AppDatabase extends _$AppDatabase {
           }
 
           if (from < 15) {
-            _log('Migration v15 : regroupement des mouvements de stock manuels');
+            _log(
+                'Migration v15 : regroupement des mouvements de stock manuels');
             await _ajouterColonneSiAbsente('stock_movements', 'groupe_id',
                 'ALTER TABLE stock_movements ADD COLUMN groupe_id TEXT NULL');
           }
@@ -447,12 +457,32 @@ class AppDatabase extends _$AppDatabase {
           if (from < 24) {
             _log('Migration v24 : module Dépenses (électricité, loyer, '
                 'maintenance...)');
-            await _creerTableSiAbsente('expenses', () => m.createTable(expenses));
+            await _creerTableSiAbsente(
+                'expenses', () => m.createTable(expenses));
+          }
+
+          if (from < 25) {
+            _log('Migration v25 : coût moyen pondéré (CMUP) et coût de '
+                'revient figé sur les lignes de vente (logique Sage)');
+            await _ajouterColonnesCoutRevient();
+            // Ventes existantes : le coût historique n'a jamais été
+            // enregistré, on fige le prix d'achat actuel (meilleure
+            // approximation) pour qu'il ne bouge plus à l'avenir.
+            await customStatement('UPDATE articles SET dernier_prix_achat = '
+                'prix_achat WHERE dernier_prix_achat IS NULL');
+            await customStatement('UPDATE document_lines SET '
+                'prix_revient_unitaire = (SELECT a.prix_achat FROM articles a '
+                'WHERE a.id = document_lines.article_id) '
+                'WHERE prix_revient_unitaire IS NULL');
+            await customStatement('UPDATE invoice_items SET '
+                'prix_revient_unitaire = (SELECT a.prix_achat FROM articles a '
+                'WHERE a.id = invoice_items.article_id) '
+                'WHERE prix_revient_unitaire IS NULL');
+            await _creerTriggersPrixRevient();
           }
 
           _log('Migration v$from → v$to terminée avec succès');
         },
-
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
           _log(
@@ -509,6 +539,43 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('DROP TABLE $nomTable');
       _log('  table "$nomTable" supprimée');
     }
+  }
+
+  /// Colonnes v25 de la logique Sage (CMUP / coût de revient figé).
+  /// Elles sont gérées en SQL direct, HORS du schéma Drift : `createAll()`
+  /// ne les crée donc pas, d'où l'appel aussi depuis `onCreate`.
+  Future<void> _ajouterColonnesCoutRevient() async {
+    await _ajouterColonneSiAbsente('articles', 'dernier_prix_achat',
+        'ALTER TABLE articles ADD COLUMN dernier_prix_achat REAL NULL');
+    await _ajouterColonneSiAbsente(
+        'document_lines',
+        'prix_revient_unitaire',
+        'ALTER TABLE document_lines '
+            'ADD COLUMN prix_revient_unitaire REAL NULL');
+    await _ajouterColonneSiAbsente(
+        'invoice_items',
+        'prix_revient_unitaire',
+        'ALTER TABLE invoice_items '
+            'ADD COLUMN prix_revient_unitaire REAL NULL');
+  }
+
+  /// Triggers qui figent le coût de revient (CMUP courant de l'article)
+  /// sur chaque nouvelle ligne de vente, quel que soit l'écran qui l'insère
+  /// (vente, modification, transformation devis → facture...).
+  Future<void> _creerTriggersPrixRevient() async {
+    for (final table in const ['document_lines', 'invoice_items']) {
+      await customStatement('''
+        CREATE TRIGGER IF NOT EXISTS trg_${table}_prix_revient
+        AFTER INSERT ON $table
+        FOR EACH ROW WHEN NEW.prix_revient_unitaire IS NULL
+        BEGIN
+          UPDATE $table SET prix_revient_unitaire =
+            (SELECT a.prix_achat FROM articles a WHERE a.id = NEW.article_id)
+          WHERE id = NEW.id;
+        END
+      ''');
+    }
+    _log('  triggers de coût de revient créés (ou déjà présents)');
   }
 
   /// Supprime un index seulement s'il est présent.
@@ -631,8 +698,7 @@ class AppDatabase extends _$AppDatabase {
     // ── Compteurs d'enregistrements ───────────────────────────────────
     Future<int> compter(String table) async {
       try {
-        final r = await customSelect(
-                'SELECT COUNT(*) AS n FROM "$table"')
+        final r = await customSelect('SELECT COUNT(*) AS n FROM "$table"')
             .getSingle();
         return (r.data['n'] as int?) ?? 0;
       } catch (_) {
@@ -640,13 +706,13 @@ class AppDatabase extends _$AppDatabase {
       }
     }
 
-    final nbArticles         = await compter('articles');
-    final nbClients          = await compter('clients');
-    final nbFournisseurs     = await compter('suppliers');
-    final nbFacturesV1       = await compter('invoices');
-    final nbDocumentsV2      = await compter('commercial_documents');
-    final nbAchats           = await compter('purchases');
-    final nbMouvementsStock  = await compter('stock_movements');
+    final nbArticles = await compter('articles');
+    final nbClients = await compter('clients');
+    final nbFournisseurs = await compter('suppliers');
+    final nbFacturesV1 = await compter('invoices');
+    final nbDocumentsV2 = await compter('commercial_documents');
+    final nbAchats = await compter('purchases');
+    final nbMouvementsStock = await compter('stock_movements');
 
     // ── Vérification d'intégrité SQLite ──────────────────────────────
     String integrite = 'Non disponible';
@@ -670,8 +736,8 @@ class AppDatabase extends _$AppDatabase {
             .whereType<File>()
             .where((f) => f.path.endsWith('.zip'))
             .toList();
-        fichiers.sort((a, b) =>
-            b.statSync().modified.compareTo(a.statSync().modified));
+        fichiers.sort(
+            (a, b) => b.statSync().modified.compareTo(a.statSync().modified));
         nombreSauvegardes = fichiers.length;
         if (fichiers.isNotEmpty) {
           derniereSauvegarde = fichiers.first.statSync().modified;
@@ -685,16 +751,12 @@ class AppDatabase extends _$AppDatabase {
           await _colonneExiste('purchases', 'date_modification'),
       'purchases.modifie_par_user_id':
           await _colonneExiste('purchases', 'modifie_par_user_id'),
-      'app_settings.email':
-          await _colonneExiste('app_settings', 'email'),
-      'app_settings.slogan':
-          await _colonneExiste('app_settings', 'slogan'),
-      'app_settings.nif':
-          await _colonneExiste('app_settings', 'nif'),
+      'app_settings.email': await _colonneExiste('app_settings', 'email'),
+      'app_settings.slogan': await _colonneExiste('app_settings', 'slogan'),
+      'app_settings.nif': await _colonneExiste('app_settings', 'nif'),
       'app_settings.tva_active':
           await _colonneExiste('app_settings', 'tva_active'),
-      'payments.purchase_id':
-          await _colonneExiste('payments', 'purchase_id'),
+      'payments.purchase_id': await _colonneExiste('payments', 'purchase_id'),
       'articles.taux_tva_defaut':
           await _colonneExiste('articles', 'taux_tva_defaut'),
       'clients.tva_applicable':
@@ -703,33 +765,34 @@ class AppDatabase extends _$AppDatabase {
 
     return {
       // Application
-      'versionApp'         : AppIdentity.version,
+      'versionApp': AppIdentity.version,
       // SQLite
-      'sqliteVersion'      : sqliteVersion,
-      'schemaVersionCode'  : schemaVersion,
-      'userVersionBase'    : userVersion,
-      'migrationNecessaire': userVersion != null && userVersion != schemaVersion,
+      'sqliteVersion': sqliteVersion,
+      'schemaVersionCode': schemaVersion,
+      'userVersionBase': userVersion,
+      'migrationNecessaire':
+          userVersion != null && userVersion != schemaVersion,
       // Fichier
-      'cheminFichier'      : cheminFichier,
-      'cheminDossier'      : cheminDossier,
-      'fichierExiste'      : await fichier.exists(),
-      'tailleFichier'      : tailleFichier,
-      'dateModification'   : dateModification,
+      'cheminFichier': cheminFichier,
+      'cheminDossier': cheminDossier,
+      'fichierExiste': await fichier.exists(),
+      'tailleFichier': tailleFichier,
+      'dateModification': dateModification,
       // Compteurs
-      'nbArticles'         : nbArticles,
-      'nbClients'          : nbClients,
-      'nbFournisseurs'     : nbFournisseurs,
-      'nbFacturesV1'       : nbFacturesV1,
-      'nbDocumentsV2'      : nbDocumentsV2,
-      'nbAchats'           : nbAchats,
-      'nbMouvementsStock'  : nbMouvementsStock,
+      'nbArticles': nbArticles,
+      'nbClients': nbClients,
+      'nbFournisseurs': nbFournisseurs,
+      'nbFacturesV1': nbFacturesV1,
+      'nbDocumentsV2': nbDocumentsV2,
+      'nbAchats': nbAchats,
+      'nbMouvementsStock': nbMouvementsStock,
       // Intégrité
-      'integrite'          : integrite,
+      'integrite': integrite,
       // Sauvegardes
-      'derniereSauvegarde' : derniereSauvegarde,
-      'nombreSauvegardes'  : nombreSauvegardes,
+      'derniereSauvegarde': derniereSauvegarde,
+      'nombreSauvegardes': nombreSauvegardes,
       // Migrations
-      'tablesPresentes'    : tablesPresentes,
+      'tablesPresentes': tablesPresentes,
       'colonnesImportantes': colonnesImportantes,
     };
   }

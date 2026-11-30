@@ -26,6 +26,7 @@ import '../../core/permissions/permissions.dart';
 import '../suppliers/suppliers_list_screen.dart';
 import '../stores/providers/store_provider.dart';
 import 'providers/purchase_provider.dart';
+import 'widgets/hausse_prix_dialog.dart';
 
 class PurchaseFormScreen extends ConsumerStatefulWidget {
   final int? purchaseId;
@@ -168,7 +169,9 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
           articleId: article.id,
           articleNom: article.nom,
           quantite: 1,
-          prixAchatUnitaire: article.prixAchat,
+          // Comme Sage : on propose le dernier prix payé au fournisseur,
+          // pas le coût moyen pondéré.
+          prixAchatUnitaire: article.dernierPrixAchat ?? article.prixAchat,
         ));
       }
     });
@@ -233,6 +236,43 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
     }
   }
 
+  /// Articles achetés plus cher que la dernière fois (à appeler AVANT
+  /// d'enregistrer l'achat, voir [detecterHaussesPrix]).
+  Future<List<HaussePrixLigne>> _detecterHausses() async {
+    try {
+      return await detecterHaussesPrix(
+        repo: ref.read(articleRepositoryProvider),
+        lignes: _panier.map((i) => (
+              articleId: i.articleId,
+              prixAchatUnitaire: i.prixAchatUnitaire,
+            )),
+      );
+    } catch (_) {
+      // Simple aide à la décision : ne doit jamais bloquer l'achat.
+      return const [];
+    }
+  }
+
+  /// Propose de mettre à jour les prix de vente après une hausse.
+  Future<void> _proposerNouveauxPrixVente(List<HaussePrixLigne> hausses) async {
+    if (hausses.isEmpty || !mounted) return;
+    final modifies = await HaussePrixDialog.show(
+      context,
+      hausses: hausses,
+      repo: ref.read(articleRepositoryProvider),
+    );
+    if (modifies > 0) {
+      invalidateStockDependentProviders(ref);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(modifies == 1
+              ? '1 prix de vente mis à jour.'
+              : '$modifies prix de vente mis à jour.'),
+        ));
+      }
+    }
+  }
+
   Future<void> _creerNouvelAchat() async {
     // Un bon de commande n'est pas encore payé : la marchandise n'a
     // pas été livrée, il n'y a donc rien à régler pour l'instant.
@@ -247,6 +287,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
     final repo = ref.read(purchaseRepositoryProvider);
 
     try {
+      final hausses = await _detecterHausses();
       final purchaseId = await repo.createPurchase(
         supplierId: _supplierId!,
         storeId: _storeId!,
@@ -262,6 +303,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
       await _draftService.supprimerAchat();
       ref.invalidate(filteredPurchasesProvider);
       invalidateStockDependentProviders(ref);
+      await _proposerNouveauxPrixVente(hausses);
       if (mounted) context.pushReplacement('/purchases/$purchaseId');
     } catch (e) {
       setState(() => _isLoading = false);
@@ -305,6 +347,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
     final repo = ref.read(purchaseRepositoryProvider);
 
     try {
+      final hausses = await _detecterHausses();
       await repo.updatePurchase(
         purchaseId: widget.purchaseId!,
         supplierId: _supplierId!,
@@ -316,6 +359,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
       ref.invalidate(filteredPurchasesProvider);
       ref.invalidate(purchaseByIdProvider(widget.purchaseId!));
       invalidateStockDependentProviders(ref);
+      await _proposerNouveauxPrixVente(hausses);
       if (mounted) context.pop();
     } catch (e) {
       setState(() => _isLoading = false);

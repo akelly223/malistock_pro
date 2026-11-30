@@ -196,6 +196,7 @@ class ArticleImportService {
               stockTotal: existant.stockTotal,
               dateCreation: existant.dateCreation,
               actif: existant.actif,
+              dernierPrixAchat: existant.dernierPrixAchat,
             ));
             misAJour++;
           } else {

@@ -7,11 +7,59 @@ import '../../domain/entities/purchase.dart';
 import '../../domain/entities/purchase_cart_item_input.dart';
 import '../../domain/repositories/purchase_repository.dart';
 import '../../core/constants/db_constants.dart';
+import '../../core/utils/cmup_calculator.dart';
 
 class PurchaseRepositoryImpl implements PurchaseRepository {
   final AppDatabase db;
 
   PurchaseRepositoryImpl(this.db);
+
+  /// Lit le stock total et le coût (CMUP) actuels d'un article.
+  Future<({double stock, double cout})> _stockEtCout(int articleId) async {
+    final row = await db.customSelect(
+      'SELECT stock_total, prix_achat FROM articles WHERE id = ?',
+      variables: [Variable.withInt(articleId)],
+    ).getSingleOrNull();
+    return (
+      stock: (row?.data['stock_total'] as num?)?.toDouble() ?? 0,
+      cout: (row?.data['prix_achat'] as num?)?.toDouble() ?? 0,
+    );
+  }
+
+  /// Entrée en stock par achat, logique Sage : le coût de l'article devient
+  /// le coût moyen pondéré (CMUP) et le dernier prix d'achat est mémorisé.
+  /// À appeler AVANT `adjustStock` (le stock lu doit être celui d'avant).
+  Future<void> _appliquerEntreeCmup(
+      int articleId, double quantite, double prixUnitaire) async {
+    final actuel = await _stockEtCout(articleId);
+    final cout = CmupCalculator.apresEntree(
+      stockAvant: actuel.stock,
+      coutAvant: actuel.cout,
+      quantite: quantite,
+      prixUnitaire: prixUnitaire,
+    );
+    await db.customStatement(
+      'UPDATE articles SET prix_achat = ?, dernier_prix_achat = ? WHERE id = ?',
+      [cout, prixUnitaire, articleId],
+    );
+  }
+
+  /// Annule l'effet d'une entrée sur le CMUP (modification d'un achat
+  /// déjà reçu). À appeler AVANT le `adjustStock` négatif.
+  Future<void> _annulerEntreeCmup(
+      int articleId, double quantite, double prixUnitaire) async {
+    final actuel = await _stockEtCout(articleId);
+    final cout = CmupCalculator.apresAnnulationEntree(
+      stockAvant: actuel.stock,
+      coutAvant: actuel.cout,
+      quantite: quantite,
+      prixUnitaire: prixUnitaire,
+    );
+    await db.customStatement(
+      'UPDATE articles SET prix_achat = ? WHERE id = ?',
+      [cout, articleId],
+    );
+  }
 
   double _calculerTotal(
       List<PurchaseCartItemInput> items, double remiseGlobale) {
@@ -103,8 +151,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
   }
 
   /// Crée un achat fournisseur complet : augmente le stock par
-  /// article, met à jour leur prix d'achat de référence (pour que la
-  /// marge calculée au dashboard reste juste), enregistre un
+  /// article, recalcule leur coût moyen pondéré (CMUP, logique Sage), enregistre un
   /// mouvement de stock "entrée" par ligne, calcule le statut de
   /// paiement, et enregistre le paiement initial s'il y en a un.
   @override
@@ -162,6 +209,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         // Augmente le stock, trace chaque entrée, et met à jour le prix
         // d'achat de référence de l'article.
         for (final item in items) {
+          await _appliquerEntreeCmup(
+              item.articleId, item.quantite, item.prixAchatUnitaire);
           await db.articlesDao.adjustStock(
             articleId: item.articleId,
             storeId: storeId,
@@ -175,11 +224,6 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
             reference: Value(numero),
             userId: userId,
           ));
-
-          await db.customStatement(
-            'UPDATE articles SET prix_achat = ? WHERE id = ?',
-            [item.prixAchatUnitaire, item.articleId],
-          );
         }
       }
 
@@ -210,13 +254,16 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     required int userId,
   }) async {
     final purchase = await db.purchasesDao.getPurchaseById(purchaseId);
-    if (purchase == null || purchase.statut != DbConstants.purchaseStatutCommande) {
+    if (purchase == null ||
+        purchase.statut != DbConstants.purchaseStatutCommande) {
       return;
     }
     final items = await db.purchasesDao.getItemsForPurchase(purchaseId);
 
     await db.transaction(() async {
       for (final item in items) {
+        await _appliquerEntreeCmup(
+            item.articleId, item.quantite, item.prixAchatUnitaire);
         await db.articlesDao.adjustStock(
           articleId: item.articleId,
           storeId: purchase.storeId,
@@ -230,10 +277,6 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
           reference: Value(purchase.numero),
           userId: userId,
         ));
-        await db.customStatement(
-          'UPDATE articles SET prix_achat = ? WHERE id = ?',
-          [item.prixAchatUnitaire, item.articleId],
-        );
       }
 
       await db.purchasesDao.marquerCommeRecue(purchaseId);
@@ -267,6 +310,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       // maintenir l'historique traçable.
       if (impacteStock) {
         for (final ancienne in anciennesLignes) {
+          await _annulerEntreeCmup(ancienne.articleId, ancienne.quantite,
+              ancienne.prixAchatUnitaire);
           await db.articlesDao.adjustStock(
             articleId: ancienne.articleId,
             storeId: existant.storeId, // magasin de l'achat original
@@ -314,6 +359,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       // ÉTAPE 3 : Application des nouvelles entrées de stock.
       if (!impacteStock) return;
       for (final item in items) {
+        await _appliquerEntreeCmup(
+            item.articleId, item.quantite, item.prixAchatUnitaire);
         await db.articlesDao.adjustStock(
           articleId: item.articleId,
           storeId: storeId,
@@ -327,13 +374,6 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
           reference: Value('MOD-${existant.numero}'),
           userId: modifieParUserId,
         ));
-        // Met à jour le prix d'achat de référence de l'article via
-        // une mise à jour SQL ciblée — Article n'a pas de copyWith()
-        // généré par Drift dans cette version.
-        await db.customStatement(
-          'UPDATE articles SET prix_achat = ? WHERE id = ?',
-          [item.prixAchatUnitaire, item.articleId],
-        );
       }
     });
   }

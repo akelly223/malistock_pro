@@ -22,6 +22,7 @@ import '../../domain/entities/cart_item_input.dart';
 import '../../domain/entities/remise_globale.dart';
 import '../../domain/exceptions/stock_insuffisant_exception.dart';
 import '../../core/services/draft_service.dart';
+import '../../core/permissions/permissions.dart';
 import '../clients/providers/client_provider.dart';
 import '../stores/providers/store_provider.dart';
 import 'providers/invoice_provider.dart';
@@ -48,6 +49,10 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
   late DraftService _draftService;
 
   final Map<int, double> _stockDisponibleParArticle = {};
+
+  /// Coût de revient par article (admin uniquement), pour signaler une
+  /// ligne vendue sous son coût.
+  final Map<int, double> _coutParArticle = {};
 
   bool get _estEdition => widget.invoiceId != null;
 
@@ -109,8 +114,17 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
   }
 
   Future<void> _rafraichirStockDisponible(int articleId) async {
-    if (_storeId == null) return;
     final repo = ref.read(articleRepositoryProvider);
+    // Coût de revient (CMUP) pour l'alerte « vente à perte » : réservé à
+    // ceux qui ont le droit de voir les prix d'achat.
+    if (Permissions.peutVoirPrixAchat(ref.read(sessionProvider)) &&
+        !_coutParArticle.containsKey(articleId)) {
+      final article = await repo.getArticleById(articleId);
+      if (article != null && mounted) {
+        setState(() => _coutParArticle[articleId] = article.prixAchat);
+      }
+    }
+    if (_storeId == null) return;
     final stock = await repo.getStockInStore(articleId, _storeId!);
     if (mounted) {
       setState(() => _stockDisponibleParArticle[articleId] = stock);
@@ -472,6 +486,8 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
                                 stockDisponible:
                                     _stockDisponibleParArticle[
                                         _panier[index].articleId],
+                                coutRevient:
+                                    _coutParArticle[_panier[index].articleId],
                                 onChanged: (line) =>
                                     _modifierLigne(index, line),
                                 onRemove: () => _supprimerLigne(index),
