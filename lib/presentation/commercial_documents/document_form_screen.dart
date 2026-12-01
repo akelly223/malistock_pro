@@ -7,7 +7,9 @@ import 'package:go_router/go_router.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_text_styles.dart';
 import '../../app/providers/repository_providers.dart';
+import '../../app/providers/session_provider.dart';
 import '../../app/providers/stock_invalidation.dart';
+import '../../core/permissions/permissions.dart';
 import '../../core/services/draft_service.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/widgets/app_button.dart';
@@ -214,10 +216,38 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
   Future<List<ArticleEntity>> _chercherArticles(String query) =>
       ref.read(articleRepositoryProvider).searchArticles(query);
 
+  /// Coût de revient (CMUP) par article, pour l'alerte « vente à perte ».
+  final Map<int, double> _coutParArticle = {};
+  final Set<int> _coutsEnChargement = {};
+
+  /// Pas d'alerte « vente à perte » sur un avoir ou un bon de retour
+  /// (marchandise qui revient), ni pour qui ne voit pas les prix d'achat.
+  bool get _alerteVenteAPerteActive =>
+      widget.type != DocumentType.avoir &&
+      widget.type != DocumentType.bonRetour &&
+      Permissions.peutVoirPrixAchat(ref.read(sessionProvider));
+
+  /// Charge (une fois par article) le coût de revient des lignes saisies.
+  void _chargerCoutsManquants(List<DocumentLigneFormItem> lignes) {
+    if (!_alerteVenteAPerteActive) return;
+    for (final ligne in lignes) {
+      final id = ligne.input.articleId;
+      if (_coutParArticle.containsKey(id) || !_coutsEnChargement.add(id)) {
+        continue;
+      }
+      ref.read(articleRepositoryProvider).getArticleById(id).then((article) {
+        if (article != null && mounted) {
+          setState(() => _coutParArticle[id] = article.prixAchat);
+        }
+      }).whenComplete(() => _coutsEnChargement.remove(id));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final formState = ref.watch(documentFormProvider(_key));
     final notifier = ref.read(documentFormProvider(_key).notifier);
+    _chargerCoutsManquants(formState.lignes);
 
     // Navigation automatique après enregistrement réussi
     ref.listen(documentFormProvider(_key), (prev, next) {
@@ -306,6 +336,7 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
                       nomInitial: texteSaisi),
               onMettreAJour: notifier.mettreAJourLigne,
               onSupprimer: notifier.supprimerLigne,
+              coutParArticle: _coutParArticle,
               articlesRecents: formState.storeId == null
                   ? const []
                   : ref

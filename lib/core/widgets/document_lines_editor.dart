@@ -34,6 +34,10 @@ class DocumentLinesEditor extends StatelessWidget {
   /// au-dessus du champ de recherche. Vide ou omis = rien n'est affiché.
   final List<ArticleEntity> articlesRecents;
 
+  /// Coût de revient (CMUP) par id d'article, pour l'alerte « vente à
+  /// perte » de chaque ligne. Vide = aucune alerte.
+  final Map<int, double> coutParArticle;
+
   const DocumentLinesEditor({
     super.key,
     required this.lignes,
@@ -45,6 +49,7 @@ class DocumentLinesEditor extends StatelessWidget {
     required this.onSupprimer,
     this.readOnly = false,
     this.articlesRecents = const [],
+    this.coutParArticle = const {},
   });
 
   // TVA maintenant gérée au niveau du document : on force tauxTva = 0.
@@ -127,6 +132,7 @@ class DocumentLinesEditor extends StatelessWidget {
                   onChanged: (updated) => onMettreAJour(i, updated),
                   onRemove: readOnly ? () {} : () => onSupprimer(i),
                   readOnly: readOnly,
+                  coutRevient: coutParArticle[lignes[i].input.articleId],
                 ),
             ],
           ),

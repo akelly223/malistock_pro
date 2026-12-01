@@ -20,6 +20,13 @@ class DocumentLigneTile extends StatefulWidget {
   /// Lecture seule : désignation non modifiable.
   final bool readOnly;
 
+  /// Coût de revient unitaire (CMUP) de l'article. Si le prix net de la
+  /// ligne est inférieur, un avertissement « vente à perte » s'affiche
+  /// (sans bloquer, comme le contrôle de marge de Sage). Null pour les
+  /// utilisateurs qui ne doivent pas voir les prix d'achat, et pour les
+  /// pièces où l'alerte n'a pas de sens (avoir, bon de retour).
+  final double? coutRevient;
+
   const DocumentLigneTile({
     super.key,
     required this.item,
@@ -27,6 +34,7 @@ class DocumentLigneTile extends StatefulWidget {
     required this.onChanged,
     required this.onRemove,
     this.readOnly = false,
+    this.coutRevient,
   });
 
   @override
@@ -93,6 +101,11 @@ class _DocumentLigneTileState extends State<DocumentLigneTile> {
   @override
   Widget build(BuildContext context) {
     final totaux = widget.item.totaux;
+    final cout = widget.coutRevient;
+    final prixNet = _input.quantite > 0
+        ? totaux.totalHt / _input.quantite
+        : _input.prixUnitaireHt;
+    final venteAPerte = cout != null && cout > 0 && prixNet < cout;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -100,7 +113,8 @@ class _DocumentLigneTileState extends State<DocumentLigneTile> {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+            color: venteAPerte ? Colors.orange : AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,6 +202,27 @@ class _DocumentLigneTileState extends State<DocumentLigneTile> {
               ),
             ],
           ),
+          if (venteAPerte) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(Icons.warning_amber_rounded,
+                    size: 16, color: Colors.orange),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Vente à perte : prix inférieur au coût de revient '
+                    '(${CurrencyFormatter.format(cout)})',
+                    style: const TextStyle(
+                      color: Colors.orange,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
