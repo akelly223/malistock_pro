@@ -1,0 +1,194 @@
+PROMPT A UTILISER POUR DEMARRER LE PROJET WEB "MaliStock Bois"
+(gestion commerciale pour un commerce de bois et de contre-plaqués)
+==========================================================================
+(A coller tel quel dans Claude Code / Cursor / autre agent, au lancement
+d'un nouveau projet, dans un dossier vide)
+
+--------------------------------------------------------------------------
+CONTEXTE
+--------------------------------------------------------------------------
+J'ai une app de gestion commerciale (MaliStock Pro, Flutter desktop) :
+stocks, ventes, achats, factures/devis/BL, clients, fournisseurs,
+dettes, multi-magasins, utilisateurs avec permissions.
+
+Un client qui vend du BOIS et des CONTRE-PLAQUES veut une version WEB
+adaptée à son métier. Aujourd'hui il gère presque tout de tête. Son
+métier est très différent d'une boutique classique : un "article" n'est
+pas un simple produit avec un prix. Il est défini par une essence ou un
+type, des dimensions, et un prix qui dépend de la longueur et du mode
+de vente (au m3 pour le gros, au mètre linéaire pour le détail).
+
+Je ne veux PAS une gestion commerciale générique avec des champs en
+plus. Je veux que le modèle de données et les écrans de vente soient
+pensés autour de ce métier dès le départ.
+
+--------------------------------------------------------------------------
+LE METIER (ce que le client m'a expliqué)
+--------------------------------------------------------------------------
+Il y a deux grandes FAMILLES de produits.
+
+1) FAMILLE "BOIS" (bois massif)
+   - Essences : bois blanc, bois rouge, bois fromager (et d'autres à
+     ajouter plus tard : la liste doit être paramétrable).
+   - Pour chaque essence, plusieurs LARGEURS : 30, 25, 15, 10, etc.
+     (liste paramétrable).
+   - Plusieurs LONGUEURS : par exemple 6 m, 1 m, etc. (liste
+     paramétrable).
+   - LE PRIX DEPEND DE LA LONGUEUR. Deux pièces de même essence et de
+     même largeur n'ont pas le même prix si leur longueur diffère.
+   - Le bois peut aussi être débité en CHEVRONS. Ce sont des produits
+     dérivés qui ont leurs propres dimensions et leurs propres prix.
+
+2) FAMILLE "CONTRE-PLAQUE"
+   - Type "Bois ordinaire" : format GRAND et format PETIT, chacun
+     disponible en 4, 10, 15, 20 (épaisseurs probables en mm, à
+     confirmer, voir questions).
+   - Type "Bois mélaminé" : même structure que le bois ordinaire
+     (format grand / petit, mêmes dimensions).
+   - Type "BAK" : autre type de contre-plaqué (structure à confirmer).
+   - La liste des types, formats et dimensions doit être paramétrable.
+
+MODES DE VENTE (règle centrale)
+   - VENTE EN GROS (le cas le plus fréquent) : tout est calculé en M3.
+     Le prix est un prix au m3.
+     Volume = épaisseur x largeur x longueur x nombre de pièces
+     (avec conversion correcte des unités, ex. cm/mm -> m).
+   - VENTE AU DETAIL (simple client) : vente au METRE LINEAIRE (ml).
+     Le prix est un prix au mètre linéaire.
+     Métrage = longueur x nombre de pièces.
+   - Sur une facture, chaque ligne doit afficher clairement : la
+     désignation (famille / essence ou type / dimensions), le nombre
+     de pièces, la quantité facturée (m3 ou ml), le prix unitaire (au
+     m3 ou au ml) et le montant.
+
+--------------------------------------------------------------------------
+PRINCIPES DE MODELISATION (à respecter)
+--------------------------------------------------------------------------
+- Le STOCK se compte en NOMBRE DE PIECES par combinaison exacte
+  (essence ou type + dimensions + longueur) et par magasin/dépôt.
+  Le m3 et le mètre linéaire sont CALCULES à partir des pièces. On ne
+  les stocke pas comme stock principal, sinon les arrondis finissent
+  par fausser le stock.
+- Un produit vendable = une combinaison Famille -> Essence/Type ->
+  (Format) -> Dimensions -> Longueur. L'interface doit permettre de
+  choisir ça en quelques clics (sélections en cascade), sans avoir à
+  créer à la main des centaines d'articles.
+- Grille de prix paramétrable :
+    * prix au m3 (gros) et prix au ml (détail),
+    * pouvant varier selon l'essence/le type, la largeur/l'épaisseur
+      et SURTOUT la longueur.
+  Prévoir un écran "grille tarifaire" lisible (tableau essence x
+  dimensions x longueur) que le client peut mettre à jour facilement
+  quand les prix changent.
+- Le mode de vente (gros/m3 ou détail/ml) se choisit par défaut selon
+  le type de client (grossiste / particulier). On doit pouvoir le
+  changer sur le document.
+- TRANSFORMATION en chevrons : prévoir une opération de débitage
+  (sortie de X pièces de bois, entrée de Y chevrons, avec perte
+  éventuelle). Le stock des deux côtés doit rester juste et traçable.
+- Arrondis : définir UNE règle unique et centralisée pour le m3 (par
+  ex. 3 décimales) et pour les montants (FCFA, sans décimales).
+  Toujours calculer le montant à partir de la valeur non arrondie, ou
+  suivre la règle validée par le client (à demander).
+- Achats fournisseurs : réception en pièces avec les mêmes dimensions,
+  et affichage du volume m3 reçu (les fournisseurs facturent souvent
+  au m3).
+
+--------------------------------------------------------------------------
+STACK TECHNIQUE (à respecter, sauf si tu identifies un vrai problème)
+--------------------------------------------------------------------------
+- Next.js (App Router) + TypeScript (frontend + backend dans un seul
+  projet).
+- tRPC ou Server Actions (typage de bout en bout).
+- PostgreSQL + Prisma.
+- Auth.js avec rôles/permissions (gérant, vendeur, magasinier...).
+- React + Tailwind CSS + shadcn/ui.
+- Zod pour la validation.
+- Génération PDF des factures/devis/BL côté serveur.
+- Vitest (surtout pour les calculs m3 / ml / prix / arrondis) +
+  Playwright pour les parcours critiques.
+- Calculs monétaires et volumes : utiliser un type décimal (Prisma
+  Decimal / decimal.js). JAMAIS de float JavaScript pour l'argent ou
+  les m3.
+
+Si un autre choix est meilleur sur un point précis, propose-le avec la
+raison, mais ne change pas toute la stack sans me demander.
+
+--------------------------------------------------------------------------
+MODULES A COUVRIR
+--------------------------------------------------------------------------
+- Paramétrage métier : familles, essences/types, formats, dimensions,
+  longueurs, grille tarifaire (m3 et ml).
+- Stock : stock en pièces par combinaison et par dépôt, avec l'affichage
+  équivalent en m3 et en ml. Mouvements, ajustements, historique.
+- Transformation / débitage (bois -> chevrons).
+- Inventaire physique (comptage en pièces, écarts en pièces et en m3).
+- Ventes : vente comptoir rapide + documents (devis -> BL -> facture).
+  Chaque ligne en mode m3 ou ml. Calcul automatique volume/métrage/prix.
+- Annulation de document avec restauration exacte du stock en pièces,
+  y compris pour une vente comptoir directe sans BL.
+- Achats fournisseurs (réception en pièces, volume m3 affiché).
+- Clients (grossiste / particulier), dettes, reçus de paiement.
+- Fournisseurs.
+- Multi-dépôts.
+- Tableau de bord : ventes du jour/mois (en FCFA et en m3 vendus),
+  stock par essence/type, dettes clients.
+- Alertes : stock bas par combinaison.
+- Paramètres : infos entreprise, numérotation des documents, devise
+  (FCFA).
+
+--------------------------------------------------------------------------
+POINTS D'ATTENTION (tirés de bugs déjà rencontrés sur la version desktop)
+--------------------------------------------------------------------------
+- Annuler un document doit TOUJOURS restaurer le stock consommé.
+- Les champs numériques (quantité, prix, remise) sélectionnent leur
+  contenu au focus. On doit pouvoir taper plus de 2 chiffres sans
+  blocage.
+- Le stock est toujours rattaché à un dépôt, jamais seulement à un
+  article.
+
+--------------------------------------------------------------------------
+QUESTIONS A ME POSER AVANT DE CODER LE MODELE DE DONNEES
+(je les poserai au client si je n'ai pas la réponse)
+--------------------------------------------------------------------------
+1. Unités exactes : les largeurs (30, 25, 15, 10) sont en cm ? en
+   pouces ? Les longueurs (6, 1...) sont en mètres ?
+2. Pour le bois massif, quelle est l'ÉPAISSEUR de chaque pièce ?
+   Sans épaisseur, le m3 ne peut pas se calculer. Est-elle fixe par
+   essence ou variable ?
+3. Pour les contre-plaqués, les "4, 10, 15, 20" sont-ils bien des
+   épaisseurs en mm ? Quelles sont les dimensions exactes d'une
+   feuille "format grand" et "format petit" ?
+4. Les contre-plaqués sont-ils eux aussi vendus au m3 en gros, ou à la
+   feuille ? Et au détail, au ml ou à la feuille ?
+5. Chevrons : quelles dimensions ? Combien de chevrons sort-on d'une
+   pièce de bois donnée ? Le prix des chevrons se calcule-t-il aussi
+   au m3/ml ?
+6. BAK : quelle structure (formats, dimensions) ?
+7. Règle d'arrondi du m3 (nombre de décimales) et du montant.
+8. Remises : par ligne, globale, négociées par client grossiste ?
+9. Un client "grossiste" est-il défini par son statut ou par la
+   quantité achetée (seuil en m3) ?
+
+--------------------------------------------------------------------------
+FACTURE DU CLIENT (modèle à reproduire)
+--------------------------------------------------------------------------
+[A COMPLETER : je vais décrire ou recopier ici une vraie facture du
+client (colonnes, exemple de lignes, totaux, mentions). Le PDF généré
+doit ressembler à ce modèle.]
+
+--------------------------------------------------------------------------
+CE QUE JE VEUX QUE TU FASSES AU DEMARRAGE
+--------------------------------------------------------------------------
+1. Me poser les questions bloquantes ci-dessus (et celles que tu
+   ajoutes) AVANT de générer beaucoup de code.
+2. Proposer le schéma Prisma (familles, essences/types, dimensions,
+   longueurs, grille tarifaire, stock en pièces par dépôt, mouvements,
+   transformations, documents) pour validation.
+3. Écrire d'abord le module de calcul (volume m3, métrage ml, prix,
+   arrondis) avec des tests unitaires sur des exemples réels du
+   client.
+4. Mettre en place le squelette Next.js + Prisma + Auth.
+5. Avancer dans cet ordre : Paramétrage métier + grille tarifaire ->
+   Stock -> Ventes/Factures -> Transformation chevrons -> Clients/
+   Dettes -> Achats -> Tableau de bord.

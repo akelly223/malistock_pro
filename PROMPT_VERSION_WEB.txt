@@ -1,0 +1,118 @@
+PROMPT A UTILISER POUR DEMARRER LE NOUVEAU PROJET WEB "MaliStock Pro Web"
+==========================================================================
+(A coller tel quel dans Claude Code / Cursor / autre agent, au lancement
+d'un nouveau projet, dans un dossier vide)
+
+--------------------------------------------------------------------------
+CONTEXTE
+--------------------------------------------------------------------------
+Je veux porter en application web une app de gestion commerciale qui
+existe actuellement en Flutter desktop (Windows), nom : MaliStock Pro.
+C'est un logiciel de gestion commerciale grand public pour petites/
+moyennes entreprises (boutiques, dépôts, revendeurs) : gestion des
+stocks, ventes, achats, documents commerciaux, clients, fournisseurs,
+plusieurs magasins/dépôts, utilisateurs avec permissions.
+
+Il ne s'agit PAS d'une simple traduction ligne à ligne du code Flutter :
+je veux une vraie application web (multi-utilisateurs, accessible par
+navigateur, avec une vraie base de données serveur), en gardant les
+mêmes fonctionnalités et la même logique métier que la version desktop.
+
+--------------------------------------------------------------------------
+STACK TECHNIQUE (à respecter, sauf si tu identifies un vrai problème)
+--------------------------------------------------------------------------
+Je suis plus à l'aise en Node.js / TypeScript, donc reste sur cet
+écosystème plutôt que d'introduire un langage backend séparé (Python,
+Go, PHP...) : ça évite de maintenir deux langages et deux écosystèmes
+de dépendances pour une seule personne.
+
+- Framework full-stack : Next.js (App Router) en TypeScript
+  (frontend + backend dans le même projet, déploiement simple type
+  Vercel ou serveur Node classique).
+- API interne : tRPC (ou Server Actions Next.js) pour garder un typage
+  de bout en bout entre client et serveur, sans avoir à maintenir des
+  schémas REST/OpenAPI séparés.
+- Base de données : PostgreSQL (fiable, gère bien le multi-utilisateurs
+  concurrent, contrairement au SQLite local utilisé par la version
+  desktop).
+- ORM : Prisma (migrations claires, types générés automatiquement,
+  bonne intégration TypeScript).
+- Auth : Auth.js (NextAuth) ou solution équivalente, avec gestion de
+  rôles/permissions par utilisateur (cf. module "users/permissions" de
+  la version desktop).
+- UI : React + Tailwind CSS + une lib de composants (shadcn/ui par
+  exemple) pour aller vite sur les tableaux, formulaires, dialogues.
+- Validation des formulaires/données : Zod (se partage entre client et
+  serveur via tRPC).
+- Gestion d'état côté client : React Query (déjà inclus si tRPC) +
+  état local React ; pas besoin de Redux pour ce type d'app CRUD.
+- Génération de documents imprimables (factures, devis, bons de
+  livraison) : génération PDF côté serveur (ex: @react-pdf/renderer ou
+  Puppeteer si mise en page complexe).
+- Tests : Vitest + Playwright pour les parcours critiques (vente,
+  annulation, impact stock).
+
+Si tu penses qu'un autre choix technique est meilleur pour un point
+précis, propose-le avec la raison, mais ne change pas toute la stack
+sans me demander.
+
+--------------------------------------------------------------------------
+MODULES FONCTIONNELS A COUVRIR
+--------------------------------------------------------------------------
+(repris de la structure de l'app desktop actuelle — lib/presentation/*)
+
+- Tableau de bord (dashboard) : statistiques ventes/stock/dettes.
+- Articles : catalogue produits, catégories, prix, gestion des stocks
+  par article.
+- Stock : mouvements de stock, historique, ajustements manuels.
+- Inventaire : inventaires physiques et écarts.
+- Ventes (comptoir + documents) : vente directe comptoir et ventes via
+  documents commerciaux.
+- Documents commerciaux : devis, bons de livraison (BL), factures,
+  avec conversion d'un type de document vers un autre (ex: devis ->
+  facture), et annulation de document avec réimpact correct du stock
+  (règle métier importante déjà corrigée côté desktop : annuler un
+  document doit restaurer exactement le stock consommé, y compris pour
+  les ventes comptoir directes sans BL).
+- Achats : commandes/réceptions fournisseurs, impact stock à la
+  réception.
+- Reçus de paiement (payment receipts) : encaissements liés aux
+  factures/dettes clients.
+- Clients : fiche client, historique, dettes clients (débits/soldes).
+- Fournisseurs : fiche fournisseur, historique achats.
+- Magasins / dépôts (stores) : gestion multi-magasins, stock par
+  magasin.
+- Utilisateurs & permissions : comptes, rôles, droits d'accès par
+  module/action.
+- Alertes : stock bas, dettes en retard, etc.
+- Paramètres (settings) : configuration générale de l'app (devise,
+  infos entreprise, numérotation des documents, etc.).
+
+Demande-moi les détails précis d'une règle métier avant de l'implémenter
+si le nom du module seul ne suffit pas à la deviner (ex: règles exactes
+de remise globale, règles d'arrondi, format de numérotation des
+documents).
+
+--------------------------------------------------------------------------
+POINTS D'ATTENTION SPECIFIQUES (tirés de bugs déjà rencontrés côté desktop)
+--------------------------------------------------------------------------
+- L'annulation d'un document doit TOUJOURS restaurer le stock consommé,
+  y compris pour une vente comptoir directe sans bon de livraison.
+- Les champs numériques (quantité, prix, remise) doivent sélectionner
+  leur contenu au focus pour une saisie rapide au clavier/scanner.
+- Le multi-magasin doit être pensé dès le modèle de données (stock
+  toujours rattaché à un magasin, pas juste à un article).
+
+--------------------------------------------------------------------------
+CE QUE JE VEUX QUE TU FASSES AU DEMARRAGE DU PROJET
+--------------------------------------------------------------------------
+1. Poser les questions bloquantes seulement (ex: hébergement cible,
+   nombre d'utilisateurs/magasins attendu, besoin ou non d'un mode
+   hors-ligne web/PWA) avant de générer une grosse quantité de code.
+2. Proposer le schéma Prisma (modèle de données) pour validation avant
+   de coder les écrans.
+3. Mettre en place le projet Next.js + TypeScript + Prisma + Auth dès
+   le départ (squelette propre, pas de placeholder).
+4. Avancer module par module en commençant par : Articles -> Stock ->
+   Ventes/Documents commerciaux -> Clients/Dettes, plutôt que de tout
+   faire en même temps.
