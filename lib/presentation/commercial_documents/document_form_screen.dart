@@ -21,9 +21,14 @@ import '../../core/widgets/sale_payment_section.dart';
 import '../../domain/entities/article.dart';
 import '../../domain/entities/document_type.dart';
 import '../../domain/entities/document_input.dart';
+import '../../core/services/document_printable_mapper.dart';
+import '../../core/services/pdf_document_service.dart';
 import '../articles/providers/article_provider.dart';
+import '../settings/providers/settings_provider.dart';
+import 'documents_list_screen.dart' show routePrefixPourType;
 import 'providers/commercial_document_providers.dart';
 import 'providers/document_form_notifier.dart';
+import 'widgets/choix_type_impression_dialog.dart';
 
 /// Formulaire de création / édition d'un document commercial V2.
 ///
@@ -213,6 +218,53 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
     ref.invalidate(documentParIdProvider(docId));
   }
 
+  /// Vrai pendant « Imprimer… » : la navigation vers la fiche créée attend
+  /// la fin de l'impression (géré par [_imprimerSous]).
+  bool _impressionEnCours = false;
+
+  /// « Imprimer… » (comme Sage) : demande le type (Proforma, BC, BL,
+  /// Facture), enregistre la vente dans ce type, l'imprime, puis ouvre la
+  /// fiche du document créé.
+  Future<void> _imprimerSous() async {
+    final cible = await showChoixTypeImpressionDialog(context);
+    if (cible == null || !mounted) return;
+
+    final notifier = ref.read(documentFormProvider(_key).notifier);
+    _impressionEnCours = true;
+    int? id;
+    try {
+      id = await notifier.enregistrerSous(cible);
+      if (id == null || !mounted) return;
+      if (cible.estSortieStock || cible == DocumentType.facture) {
+        invalidateStockDependentProviders(ref);
+      }
+      try {
+        final doc =
+            await ref.read(commercialDocumentRepositoryProvider).getParId(id);
+        final settings = await ref.read(appSettingsProvider.future);
+        if (doc != null) {
+          await PdfDocumentService.printDocument(
+            document: doc.toPrintableDocument(),
+            settings: settings,
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('${cible.libelle} enregistré, mais l\'impression '
+                'a échoué : $e'),
+            backgroundColor: AppColors.warning,
+          ));
+        }
+      }
+    } finally {
+      _impressionEnCours = false;
+    }
+    if (mounted) {
+      context.pushReplacement('${routePrefixPourType(cible)}/$id');
+    }
+  }
+
   Future<List<ArticleEntity>> _chercherArticles(String query) =>
       ref.read(articleRepositoryProvider).searchArticles(query);
 
@@ -269,7 +321,9 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
             ),
           );
         }
-        if (widget.documentId == null) {
+        if (_impressionEnCours) {
+          // Navigation faite par _imprimerSous, après l'impression.
+        } else if (widget.documentId == null) {
           context
               .pushReplacement('${widget.routePrefix}/${next.documentCreeeId}');
         } else {
@@ -394,6 +448,16 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
               child: const Text('Annuler'),
             ),
             const SizedBox(width: 12),
+            if (formState.estVenteComptoirDirecte) ...[
+              OutlinedButton.icon(
+                icon: const Icon(Icons.print_outlined),
+                label: const Text('Imprimer…'),
+                onPressed: formState.peutEnregistrer && !formState.isLoading
+                    ? _imprimerSous
+                    : null,
+              ),
+              const SizedBox(width: 12),
+            ],
             AppButton(
               label: formState.estVenteComptoirDirecte
                   ? 'Enregistrer la vente'

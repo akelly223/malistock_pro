@@ -52,6 +52,16 @@ abstract class CommercialDocumentRepository {
 
   // ── Cycle de vie ──────────────────────────────────────────────────────────
 
+  /// Crée un document directement en statut 'valide' (bouton « Imprimer… »
+  /// de l'écran de vente, pour Proforma / BC / BL).
+  /// Pour un BL : lance [StockInsuffisantException] si le stock manque,
+  /// sinon le stock sort à la validation. Retourne l'id créé.
+  Future<int> creerValide(
+    DocumentInput input, {
+    required int userId,
+    required String userNom,
+  });
+
   /// Valide le document (brouillon → valide).
   /// Pour un BL ou BR validé, applique automatiquement l'impact stock.
   Future<void> valider(int id, {required int userId, required String userNom});

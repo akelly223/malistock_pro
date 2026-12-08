@@ -52,6 +52,10 @@ class DocumentFormState {
   final String? error;
   final int? documentCreeeId; // renseigné après enregistrement réussi
 
+  /// Type réellement enregistré (peut différer de [type] quand la vente
+  /// est imprimée comme Proforma / BC / BL). Sert à la navigation.
+  final DocumentType? typeCree;
+
   /// Montant payé tel que saisi par le commerçant à la création d'une
   /// vente comptoir. `null` tant qu'il n'y a pas touché : dans ce cas
   /// [montantPayeInitial] suit automatiquement le total TTC (le cas le
@@ -86,6 +90,7 @@ class DocumentFormState {
     this.isLoading = false,
     this.error,
     this.documentCreeeId,
+    this.typeCree,
     this.montantPayeSaisi,
     this.modePaiementInitial = 'especes',
     this.montantDejaPaye,
@@ -142,6 +147,7 @@ class DocumentFormState {
     String? error,
     bool clearError = false,
     int? documentCreeeId,
+    DocumentType? typeCree,
     double? montantPayeSaisi,
     String? modePaiementInitial,
     double? montantDejaPaye,
@@ -164,6 +170,7 @@ class DocumentFormState {
         isLoading: isLoading ?? this.isLoading,
         error: clearError ? null : (error ?? this.error),
         documentCreeeId: documentCreeeId ?? this.documentCreeeId,
+        typeCree: typeCree ?? this.typeCree,
         montantPayeSaisi: montantPayeSaisi ?? this.montantPayeSaisi,
         modePaiementInitial: modePaiementInitial ?? this.modePaiementInitial,
         montantDejaPaye: montantDejaPaye ?? this.montantDejaPaye,
@@ -289,8 +296,22 @@ class DocumentFormNotifier extends StateNotifier<DocumentFormState> {
 
   // ── Enregistrement ────────────────────────────────────────────────────────
 
-  Future<void> sauvegarder() async {
+  /// Bouton « Imprimer… » de l'écran de vente : enregistre la vente comme
+  /// [cible] (Proforma, BC, BL ou Facture), déjà validée. Retourne l'id du
+  /// document créé, ou null en cas d'échec (voir [DocumentFormState.error]).
+  Future<int?> enregistrerSous(DocumentType cible) async {
+    if (!state.estVenteComptoirDirecte) return null;
+    await sauvegarder(sous: cible);
+    return state.error == null ? state.documentCreeeId : null;
+  }
+
+  /// Enregistre le formulaire. [sous] n'est utilisé que pour une vente
+  /// comptoir : Facture = vente habituelle ; Proforma / BC / BL = document
+  /// créé directement validé (sans paiement).
+  Future<void> sauvegarder({DocumentType? sous}) async {
     if (!state.peutEnregistrer) return;
+    final cible =
+        state.estVenteComptoirDirecte && sous != null ? sous : state.type;
 
     // Validation du taux de TVA
     if (state.appliquerTva) {
@@ -322,7 +343,7 @@ class DocumentFormNotifier extends StateNotifier<DocumentFormState> {
           .toList();
 
       final input = DocumentInput(
-        type: state.type,
+        type: cible,
         storeId: state.storeId!,
         clientId: state.clientId,
         dateDocument: state.dateDocument,
@@ -335,7 +356,15 @@ class DocumentFormNotifier extends StateNotifier<DocumentFormState> {
         createdByNom: session?.nom,
       );
 
-      if (state.estVenteComptoirDirecte) {
+      if (state.estVenteComptoirDirecte && cible != DocumentType.facture) {
+        final id = await repo.creerValide(
+          input,
+          userId: session?.id ?? 0,
+          userNom: session?.nom ?? '',
+        );
+        state = state.copyWith(
+            isLoading: false, documentCreeeId: id, typeCree: cible);
+      } else if (state.estVenteComptoirDirecte) {
         final id = await repo.creerVenteRapide(
           input,
           montantPayeInitial: state.montantPayeInitial,

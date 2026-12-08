@@ -275,6 +275,47 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
     });
   }
 
+  /// Vérifie la disponibilité du stock pour chaque article avant toute
+  /// écriture, en regroupant les quantités par article (cas où le même
+  /// article apparaît sur plusieurs lignes).
+  Future<void> _verifierStockDisponible(DocumentInput input) async {
+    final quantitesParArticle = <int, double>{};
+    for (final ligne in input.lignes) {
+      quantitesParArticle[ligne.articleId] =
+          (quantitesParArticle[ligne.articleId] ?? 0) + ligne.quantite;
+    }
+    for (final entry in quantitesParArticle.entries) {
+      final stockDisponible = await _db.articlesDao
+          .getStockForArticleInStore(entry.key, input.storeId);
+      if (stockDisponible < entry.value) {
+        final ligne = input.lignes.firstWhere((l) => l.articleId == entry.key);
+        throw StockInsuffisantException(
+          articleNom: ligne.articleNom,
+          stockDisponible: stockDisponible,
+          quantiteDemandee: entry.value,
+        );
+      }
+    }
+  }
+
+  /// Crée un document directement validé (écran de vente → « Imprimer… »).
+  /// Pour un BL, vérifie le stock avant et le fait sortir à la validation.
+  @override
+  Future<int> creerValide(
+    DocumentInput input, {
+    required int userId,
+    required String userNom,
+  }) async {
+    return _db.transaction(() async {
+      if (input.type.estSortieStock) {
+        await _verifierStockDisponible(input);
+      }
+      final id = await creer(input);
+      await valider(id, userId: userId, userNom: userNom);
+      return id;
+    });
+  }
+
   /// Vente comptoir : crée le document déjà validé, décrémente le stock
   /// et enregistre le paiement initial en une seule transaction. Voir
   /// la documentation de l'interface pour les règles de non-régression
@@ -288,27 +329,7 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
     required String userNom,
   }) async {
     return _db.transaction(() async {
-      // Vérifie la disponibilité du stock pour chaque article avant toute
-      // écriture, en regroupant les quantités par article (cas où le même
-      // article apparaît sur plusieurs lignes).
-      final quantitesParArticle = <int, double>{};
-      for (final ligne in input.lignes) {
-        quantitesParArticle[ligne.articleId] =
-            (quantitesParArticle[ligne.articleId] ?? 0) + ligne.quantite;
-      }
-      for (final entry in quantitesParArticle.entries) {
-        final stockDisponible = await _db.articlesDao
-            .getStockForArticleInStore(entry.key, input.storeId);
-        if (stockDisponible < entry.value) {
-          final ligne =
-              input.lignes.firstWhere((l) => l.articleId == entry.key);
-          throw StockInsuffisantException(
-            articleNom: ligne.articleNom,
-            stockDisponible: stockDisponible,
-            quantiteDemandee: entry.value,
-          );
-        }
-      }
+      await _verifierStockDisponible(input);
 
       final numero = await _db.commercialDocumentsDao
           .genererProchainNumero(input.type.prefixeNumero);
