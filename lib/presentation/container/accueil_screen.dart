@@ -11,6 +11,7 @@ import '../../core/constants/app_identity.dart';
 import '../../core/container/recent_files_service.dart';
 import '../../core/services/mstk_migration_service.dart';
 import '../../core/widgets/app_button.dart';
+import '../reseau/connexion_poste_dialog.dart';
 import 'container_actions.dart';
 import 'widgets/mot_de_passe_dialog.dart';
 
@@ -204,6 +205,18 @@ class _AccueilScreenState extends ConsumerState<AccueilScreen> {
                     isLoading: _isBusy,
                     onPressed: () =>
                         _executer(() => ContainerActions.ouvrir(context, ref)),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton.icon(
+                    onPressed: _isBusy
+                        ? null
+                        : () => showDialog<void>(
+                              context: context,
+                              barrierDismissible: false,
+                              builder: (_) => const ConnexionPosteDialog(),
+                            ),
+                    icon: const Icon(Icons.lan_rounded, size: 18),
+                    label: const Text('Connecter ce PC comme poste vendeur'),
                   ),
                   FutureBuilder<String?>(
                     future: _dossierLegacy,

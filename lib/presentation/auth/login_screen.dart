@@ -7,9 +7,12 @@ import '../../app/theme/app_text_styles.dart';
 import '../../app/providers/repository_providers.dart';
 import '../../app/providers/session_provider.dart';
 import '../../core/constants/app_identity.dart';
+import '../../core/permissions/permissions.dart';
 import '../../core/services/demo_data_service.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_text_field.dart';
+import '../../domain/entities/user.dart';
+import '../reseau/etat_liaison_widgets.dart';
 import 'providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -46,10 +49,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     final repo = ref.read(authRepositoryProvider);
-    final user = await repo.login(
-      _loginController.text.trim(),
-      _passwordController.text,
-    );
+    final UserEntity? user;
+    try {
+      user = await repo.login(
+        _loginController.text.trim(),
+        _passwordController.text,
+      );
+    } catch (e) {
+      // Poste vendeur : PC admin injoignable, ou motif précis du refus.
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _erreur = '$e';
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
 
     setState(() => _isLoading = false);
 
@@ -59,7 +75,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
 
     ref.read(sessionProvider.notifier).setUser(user);
-    if (mounted) context.go('/dashboard');
+    if (mounted) context.go(Permissions.accueil);
   }
 
   Future<void> _creerPremierAdmin() async {
@@ -200,6 +216,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 28),
+            const EtatLiaisonConnexion(),
             if (_modeCreationAdmin) ...[
               AppTextField(
                 label: 'Votre nom',

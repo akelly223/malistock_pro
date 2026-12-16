@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../../app/providers/active_container_provider.dart';
+import '../../../app/providers/poste_vendeur_provider.dart';
+import '../../../app/providers/serveur_postes_provider.dart';
 import '../../../app/router/app_router.dart';
 import '../../../core/container/mstk_exceptions.dart';
 
@@ -68,19 +70,32 @@ class _CloseSaveGuardState extends ConsumerState<CloseSaveGuard>
 
     final container = ref.read(activeContainerProvider);
     if (container == null) {
-      // Aucun dossier ouvert (écran d'accueil) : rien à sauvegarder.
+      // Aucun dossier ouvert (écran d'accueil) ou poste vendeur : rien à
+      // sauvegarder ici.
+      _fermetureEnCours = true;
+      await ref
+          .read(posteVendeurProvider)
+          ?.arreter()
+          .timeout(const Duration(seconds: 2), onTimeout: () {});
       await windowManager.destroy();
       return;
     }
 
     _fermetureEnCours = true;
+    if (!await _confirmerAvecPostes()) {
+      _fermetureEnCours = false;
+      return;
+    }
     // Fermeture perçue comme instantanée : la fenêtre disparaît tout
     // de suite, la sauvegarde (souvent déjà à jour grâce à l'auto-
     // sauvegarde, mais jamais gratuite à cause du PBKDF2) se termine
     // pendant que le processus tourne encore, invisible.
     await windowManager.hide();
 
+    final serveur = ref.read(serveurPostesProvider.notifier);
     try {
+      // Avant l'enregistrement : une vente arrivée après serait perdue.
+      await serveur.surFermetureDossier();
       await ref.read(activeContainerProvider.notifier).sauvegarderPourFermeture();
       await windowManager.destroy();
     } catch (e) {
@@ -122,8 +137,38 @@ class _CloseSaveGuardState extends ConsumerState<CloseSaveGuard>
       );
       if (quitterQuandMeme == true) {
         await windowManager.destroy();
+      } else {
+        await serveur.surDossierOuvert();
       }
     }
+  }
+
+  /// Fermer le PC admin empêche tous les postes de vendre : on prévient.
+  Future<bool> _confirmerAvecPostes() async {
+    final postes = ref.read(serveurPostesProvider).postes;
+    final context = rootNavigatorKey.currentContext;
+    if (postes.isEmpty || context == null) return true;
+    final noms = postes.map((p) => p.vendeur ?? p.nom).join(', ');
+    return await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Des postes vendeurs sont connectés'),
+            content: Text('$noms\n\nSi vous fermez MaliStock Pro sur ce PC, '
+                'ils ne pourront plus vendre jusqu\'à sa réouverture.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Rester ouvert'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('Fermer quand même'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
   }
 
   @override

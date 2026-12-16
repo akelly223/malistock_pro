@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../app/providers/session_provider.dart';
 import '../../app/theme/app_colors.dart';
+import '../../core/permissions/permissions.dart';
 import '../../app/theme/app_text_styles.dart';
 
 // ── Hub Ventes ────────────────────────────────────────────────────────────────
 
-class VentesHubScreen extends StatelessWidget {
+class VentesHubScreen extends ConsumerWidget {
   const VentesHubScreen({super.key});
 
   static const _cartes = [
@@ -47,7 +50,12 @@ class VentesHubScreen extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(sessionProvider);
+    final cartes = [
+      for (final c in _cartes)
+        if (Permissions.peutAccederRoute(user, c.route)) c,
+    ];
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Ventes')),
@@ -60,7 +68,7 @@ class VentesHubScreen extends StatelessWidget {
             const SizedBox(height: 6),
             Text('Choisissez une action pour commencer.', style: AppTextStyles.caption),
             const SizedBox(height: 28),
-            _GrilleCartes(cartes: _cartes),
+            _GrilleCartes(cartes: cartes),
           ],
         ),
       ),

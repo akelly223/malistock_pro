@@ -4,6 +4,7 @@ import 'startup_alert_trigger.dart';
 import 'auto_backup_trigger.dart';
 import 'startup_draft_checker.dart';
 import 'access_denied_trigger.dart';
+import '../reseau/etat_liaison_widgets.dart';
 import 'licence_banner.dart';
 
 /// Layout principal de l'application une fois connecté : sidebar fixe
@@ -37,6 +38,7 @@ class MainShell extends StatelessWidget {
               Expanded(
                 child: Column(
                   children: [
+                    const BandeauLiaison(),
                     const LicenceBanner(),
                     Expanded(child: child),
                   ],

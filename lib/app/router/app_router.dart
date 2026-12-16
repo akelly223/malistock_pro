@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../providers/session_provider.dart';
 import '../providers/active_container_provider.dart';
 import '../providers/licence_provider.dart';
+import '../providers/poste_vendeur_provider.dart';
 import '../../core/permissions/permissions.dart';
 import '../../core/constants/db_constants.dart';
 import '../../presentation/shell/main_shell.dart';
@@ -60,6 +61,7 @@ class _SessionRefreshListenable extends ChangeNotifier {
     ref.listen(sessionProvider, (_, __) => notifyListeners());
     ref.listen(activeContainerProvider, (_, __) => notifyListeners());
     ref.listen(licenceProvider, (_, __) => notifyListeners());
+    ref.listen(posteVendeurProvider, (_, __) => notifyListeners());
   }
 }
 
@@ -88,7 +90,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       // ci-dessous, car /login interroge la base (hasAdminProvider)
       // dès son affichage — elle doit donc déjà pointer sur un
       // conteneur ouvert.
-      final conteneurOuvert = ref.read(activeContainerProvider) != null;
+      // Un poste vendeur n'a pas de fichier : sa base est sur le PC admin.
+      final posteVendeur = ref.read(posteVendeurProvider) != null;
+      final conteneurOuvert =
+          posteVendeur || ref.read(activeContainerProvider) != null;
       final vaVersAccueil = state.matchedLocation == '/accueil';
 
       // Tant qu'aucun conteneur n'est ouvert, seul /accueil est
@@ -103,7 +108,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final vaVersLogin = state.matchedLocation == '/login';
 
       if (!isConnecte && !vaVersLogin) return '/login';
-      if (isConnecte && vaVersLogin) return '/dashboard';
+      if (isConnecte && vaVersLogin) return Permissions.accueil;
 
       // Garde de permission : un employé n'a accès qu'à un
       // sous-ensemble restreint de modules (liste blanche dans
@@ -117,13 +122,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           !Permissions.peutAccederRoute(user, state.matchedLocation)) {
         ref.read(accessDeniedRouteProvider.notifier).state =
             state.matchedLocation;
-        return '/dashboard';
+        return Permissions.accueil;
       }
 
       // Essai terminé (lecture seule) : les pages de saisie mènent à
       // l'écran Licence qui explique comment activer, plutôt qu'à un
       // formulaire impossible à enregistrer.
+      // Sur un poste vendeur, c'est la licence du PC admin qui compte.
       if (isConnecte &&
+          !posteVendeur &&
           ref.read(licenceProvider).lectureSeule &&
           Permissions.estPageDeSaisie(state.matchedLocation)) {
         return '/licence';

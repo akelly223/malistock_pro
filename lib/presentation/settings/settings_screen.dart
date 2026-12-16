@@ -20,6 +20,7 @@ import '../../core/widgets/access_denied_view.dart';
 import '../../core/permissions/permissions.dart';
 import '../../app/providers/session_provider.dart';
 import '../../domain/entities/app_settings.dart';
+import '../reseau/postes_vendeurs_onglet.dart';
 import 'providers/settings_provider.dart';
 import 'providers/backup_provider.dart';
 
@@ -64,7 +65,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 4, vsync: this);
+    _tabs = TabController(length: 5, vsync: this);
   }
 
   @override
@@ -515,6 +516,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             Tab(icon: Icon(Icons.receipt_long_rounded), text: 'Fiscalité'),
             Tab(icon: Icon(Icons.image_rounded), text: 'Visuels'),
             Tab(icon: Icon(Icons.save_rounded), text: 'Sauvegarde'),
+            Tab(icon: Icon(Icons.lan_rounded), text: 'Postes vendeurs'),
           ],
         ),
       ),
@@ -528,6 +530,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               _ongletFiscalite(),
               _ongletVisuels(settings),
               _ongletSauvegarde(),
+              const PostesVendeursOnglet(),
             ],
           );
         },

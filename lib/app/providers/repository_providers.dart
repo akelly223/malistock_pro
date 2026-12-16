@@ -33,18 +33,31 @@ import '../../domain/repositories/dashboard_repository.dart';
 import '../../domain/repositories/settings_repository.dart';
 import '../../domain/repositories/receipt_repository.dart';
 import '../../domain/repositories/inventory_repository.dart';
+import '../../core/reseau/executeur_poste.dart';
 import '../../core/services/draft_service.dart';
+import '../../data/repositories/poste_repositories.dart';
+import 'poste_vendeur_provider.dart';
 
 /// Instance unique de la base de données, partagée par toute
-/// l'application via Riverpod.
+/// l'application via Riverpod : celle du `.mstk` ouvert ou, sur un poste
+/// vendeur, celle du PC admin à travers le réseau.
 final databaseProvider = Provider<AppDatabase>((ref) {
-  final db = AppDatabase();
+  final poste = ref.watch(posteVendeurProvider);
+  final db = poste == null
+      ? AppDatabase()
+      : AppDatabase.withExecutor(ExecuteurPoste(poste));
   ref.onDispose(() => db.close());
   return db;
 });
 
 final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => AuthRepositoryImpl(ref.watch(databaseProvider)),
+  (ref) {
+    final db = ref.watch(databaseProvider);
+    final poste = ref.watch(posteVendeurProvider);
+    return poste == null
+        ? AuthRepositoryImpl(db)
+        : AuthRepositoryPoste(db, poste);
+  },
 );
 
 final articleRepositoryProvider = Provider<ArticleRepository>(
@@ -92,11 +105,18 @@ final dashboardRepositoryProvider = Provider<DashboardRepository>(
 );
 
 final settingsRepositoryProvider = Provider<SettingsRepository>(
-  (ref) => SettingsRepositoryImpl(ref.watch(databaseProvider)),
+  (ref) {
+    final db = ref.watch(databaseProvider);
+    final poste = ref.watch(posteVendeurProvider);
+    return poste == null
+        ? SettingsRepositoryImpl(db)
+        : SettingsRepositoryPoste(db, poste);
+  },
 );
 
 final receiptRepositoryProvider = Provider<ReceiptRepository>(
-  (ref) => ReceiptRepositoryImpl(ref.watch(databaseProvider)),
+  (ref) => ReceiptRepositoryImpl(ref.watch(databaseProvider),
+      avecAchats: ref.watch(posteVendeurProvider) == null),
 );
 
 final inventoryRepositoryProvider = Provider<InventoryRepository>(
@@ -104,5 +124,6 @@ final inventoryRepositoryProvider = Provider<InventoryRepository>(
 );
 
 final draftServiceProvider = Provider<DraftService>(
-  (ref) => DraftService(ref.watch(databaseProvider).draftDao),
+  (ref) => DraftService(ref.watch(databaseProvider).draftDao,
+      idPoste: ref.watch(posteVendeurProvider)?.idPoste),
 );

@@ -339,10 +339,14 @@ class _DocumentDetailScreenState
                 ? () => context.push(
                     '${widget.routePrefix}/${widget.documentId}/edit')
                 : null,
-            onTransformer: doc.statut == DocumentStatut.valide
+            onTransformer: doc.statut == DocumentStatut.valide &&
+                    Permissions.peutAnnulerOuTransformer(utilisateur)
                 ? (cible) => _transformer(cible, doc)
                 : null,
-            onAnnuler: doc.statut != DocumentStatut.annule ? _annuler : null,
+            onAnnuler: doc.statut != DocumentStatut.annule &&
+                    Permissions.peutAnnulerOuTransformer(utilisateur)
+                ? _annuler
+                : null,
             onImprimer: () => _imprimer(doc),
             onExporterPdf: () => _exporterPdf(doc),
             onAjouterPaiement: _enregistrerPaiement,

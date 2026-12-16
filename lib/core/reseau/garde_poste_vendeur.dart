@@ -187,6 +187,19 @@ class GardePosteVendeur extends QueryInterceptor {
     }
   }
 
+  /// Un poste ne crée que des ventes. Annuler une vente, ou faire un
+  /// avoir ou un retour, remet du stock et sort de l'argent : admin.
+  static void _verifierDocument(String table, List<Object?> args) {
+    if (table != 'commercial_documents') return;
+    const reserves = {
+      'annule', 'avoir', 'bon_retour', 'bon_livraison', 'bon_commande',
+      'preparation_livraison', 'proforma', //
+    };
+    if (args.any(reserves.contains)) {
+      throw const AccesPosteRefuseException('annulation ou autre document');
+    }
+  }
+
   // ── Écritures / lectures ────────────────────────────────────────
 
   void _activite(QueryExecutor executor) {
@@ -209,10 +222,7 @@ class GardePosteVendeur extends QueryInterceptor {
       Future<T> Function() action) async {
     _activite(executor);
     final table = verifierEcriture(sql);
-    // Annuler une vente remet du stock et sort de l'argent : admin.
-    if (table == 'commercial_documents' && args.contains('annule')) {
-      throw const AccesPosteRefuseException('annulation d\'une vente');
-    }
+    _verifierDocument(table, args);
     if (_delete.hasMatch(sql)) await _verifierAuteur(executor, table, sql, args);
     final resultat = await action();
     _noter(executor, table);
@@ -246,6 +256,11 @@ class GardePosteVendeur extends QueryInterceptor {
   Future<void> runBatched(QueryExecutor executor, BatchedStatements statements) async {
     _activite(executor);
     final tables = statements.statements.map(verifierEcriture).toSet();
+    for (final a in statements.arguments) {
+      _verifierDocument(
+          verifierEcriture(statements.statements[a.statementIndex]),
+          a.arguments);
+    }
     if (statements.statements.any(_delete.hasMatch)) {
       throw const AccesPosteRefuseException('suppression groupée');
     }

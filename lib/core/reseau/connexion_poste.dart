@@ -9,6 +9,7 @@ import 'package:stream_channel/stream_channel.dart';
 import '../../domain/entities/user.dart';
 import '../constants/app_identity.dart';
 import 'canal_chiffre.dart';
+import 'decouverte.dart';
 import 'protocole_poste.dart';
 
 enum EtatLiaison { connecte, reconnexion, arrete }
@@ -27,9 +28,15 @@ class ConnexionPoste {
     this.versionApp = AppIdentity.version,
     this.decalageHorloge = Duration.zero,
     this.attenteMax = const Duration(seconds: 20),
-  }) : nomPoste = nomPoste ?? Platform.localHostname;
+  })  : nomPoste = nomPoste ?? Platform.localHostname,
+        adresseActuelle = ValueNotifier(adresse);
 
+  /// Adresse d'origine ; voir [adresseActuelle].
   final String adresse;
+
+  /// Change quand le PC admin a reçu une autre adresse (box redémarrée)
+  /// et a été retrouvé sur le réseau.
+  final ValueNotifier<String> adresseActuelle;
   final int port;
   final String code;
   final String idPoste;
@@ -47,6 +54,9 @@ class ConnexionPoste {
 
   /// Le PC admin est en lecture seule (essai terminé).
   final lectureSeule = ValueNotifier<bool>(false);
+
+  /// Raison du dernier échec de reconnexion.
+  final probleme = ValueNotifier<String?>(null);
 
   /// Motif quand le PC admin a mis fin à la session du vendeur.
   final sessionTerminee = ValueNotifier<String?>(null);
@@ -82,7 +92,8 @@ class ConnexionPoste {
   /// Démarre sans attendre : le PC admin est peut-être encore éteint.
   void ouvrirEnArrierePlan() => unawaited(_reconnecter());
 
-  Future<void> _ouvrirCanal() async {
+  Future<void> _ouvrirCanal([String? autreAdresse]) async {
+    final adresse = autreAdresse ?? adresseActuelle.value;
     final CanalChiffre canal;
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 5)
@@ -135,6 +146,8 @@ class ConnexionPoste {
           definitive: true);
     }
     lectureSeule.value = reponse['lectureSeule'] == true;
+    // Seulement maintenant : le code a prouvé que c'est bien notre PC.
+    adresseActuelle.value = adresse;
   }
 
   /// Retourne l'utilisateur connecté, ou lève avec le motif du refus.
@@ -279,7 +292,8 @@ class ConnexionPoste {
     try {
       for (var essai = 0; !_arrete; essai++) {
         try {
-          await _ouvrirCanal();
+          await _ouvrirCanal(
+              essai % 4 == 3 ? await _chercherAutreAdresse() : null);
           final identifiants = _identifiants;
           if (identifiants != null) {
             try {
@@ -291,11 +305,15 @@ class ConnexionPoste {
             }
           }
           if (_canal!.estFerme) continue;
+          if (_arrete) return;
+          probleme.value = null;
           etat.value = EtatLiaison.connecte;
           // Rattrape tout ce qui a changé pendant la coupure.
           _modifications.add(const {});
           return;
-        } catch (_) {
+        } catch (e) {
+          if (_arrete) return;
+          if (e is ConnexionPosteException) probleme.value = e.message;
           await Future.delayed(
               Duration(milliseconds: essai < 5 ? 500 * (essai + 1) : 3000));
         }
@@ -303,6 +321,14 @@ class ConnexionPoste {
     } finally {
       _reconnexionEnCours = false;
     }
+  }
+
+  Future<String?> _chercherAutreAdresse() async {
+    final trouves = await Decouverte.chercher();
+    return trouves
+        .where((t) => t.port == port && t.adresse != adresseActuelle.value)
+        .firstOrNull
+        ?.adresse;
   }
 
   // ── Accès à la base (utilisé par ExecuteurPoste) ────────────────

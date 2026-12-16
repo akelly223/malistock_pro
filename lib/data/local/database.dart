@@ -109,8 +109,11 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection().interceptWith(LicenceWriteGuard()));
   AppDatabase.withExecutor(QueryExecutor executor) : super(executor);
 
+  /// Aussi comparée entre le PC admin et les postes vendeurs.
+  static const versionSchema = 25;
+
   @override
-  int get schemaVersion => 25;
+  int get schemaVersion => versionSchema;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

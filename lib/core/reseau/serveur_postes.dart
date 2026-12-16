@@ -39,12 +39,14 @@ class PosteConnecte {
 /// Drift, son propre garde ([GardePosteVendeur]) et ses propres
 /// transactions ; SQLite les exécute les unes après les autres.
 class ServeurPostes {
-  ServeurPostes._(this._db, this._http, this._code, this._surChangement);
+  ServeurPostes._(this._db, this._http, this._code, this._surChangement,
+      this._surEcriturePoste);
 
   final AppDatabase _db;
   final HttpServer _http;
   final String _code;
   final void Function() _surChangement;
+  final void Function(Set<String> tables)? _surEcriturePoste;
   final Set<_SessionPoste> _sessions = {};
   RawDatagramSocket? _decouverte;
   StreamSubscription<void>? _ecouteBase;
@@ -75,13 +77,15 @@ class ServeurPostes {
     required AppDatabase db,
     required String code,
     required void Function() surChangement,
+    void Function(Set<String> tables)? surEcriturePoste,
     int port = ProtocolePoste.port,
     bool decouverte = true,
   }) async {
     // Force l'ouverture (et les migrations) avant le premier poste.
     await db.customSelect('SELECT 1').get();
     final http = await HttpServer.bind(InternetAddress.anyIPv4, port);
-    final serveur = ServeurPostes._(db, http, code, surChangement);
+    final serveur =
+        ServeurPostes._(db, http, code, surChangement, surEcriturePoste);
     http.listen(serveur._accepter, onError: (_) {});
     serveur._ecouteBase = db.tableUpdates().listen(serveur._diffuser);
     if (decouverte) await serveur._ouvrirDecouverte();
@@ -145,6 +149,7 @@ class ServeurPostes {
   void _ecritureDePoste(Set<String> tables) {
     if (_arrete) return;
     _db.notifyUpdates({for (final t in tables) TableUpdate(t)});
+    _surEcriturePoste?.call(tables);
   }
 
   void _diffuser(Set<TableUpdate> modifications) {

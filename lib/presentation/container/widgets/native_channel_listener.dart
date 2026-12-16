@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/providers/poste_vendeur_provider.dart';
 import '../../../app/router/app_router.dart';
 import '../container_actions.dart';
 
@@ -41,6 +42,23 @@ class _NativeChannelListenerState
 
     final context = rootNavigatorKey.currentContext;
     if (context == null) return;
+    if (ref.read(posteVendeurProvider) != null) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Ce PC est un poste vendeur'),
+          content: const Text(
+              'Les dossiers s\'ouvrent sur le PC admin. Pour en ouvrir un ici, '
+              'déconnectez d\'abord ce PC depuis l\'écran de connexion.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Fermer')),
+          ],
+        ),
+      );
+      return;
+    }
     await ContainerActions.ouvrir(context, ref, cheminPredefini: chemin);
   }
 

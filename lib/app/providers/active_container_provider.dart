@@ -8,6 +8,7 @@ import '../../core/container/mstk_container_service.dart';
 import '../../core/container/recuperation_service.dart';
 import '../../core/services/backup_service.dart';
 import 'repository_providers.dart';
+import 'serveur_postes_provider.dart';
 import 'session_provider.dart';
 
 /// État du conteneur `.mstk` actuellement ouvert : `null` tant
@@ -53,6 +54,10 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
   Future<void> fermer() async {
     final container = state;
     if (container == null) return;
+
+    // Les postes vendeurs d'abord : plus aucune écriture ne doit arriver
+    // après l'enregistrement qui suit.
+    await _ref.read(serveurPostesProvider.notifier).surFermetureDossier();
 
     // Enregistre les toutes dernières opérations (celles que l'auto-
     // sauvegarde n'a pas encore eu le temps d'écrire). En cas d'échec, le
@@ -105,6 +110,7 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
     // risque de le faire par sécurité).
     _ref.invalidate(databaseProvider);
     _demarrerAutosave();
+    unawaited(_ref.read(serveurPostesProvider.notifier).surDossierOuvert());
   }
 
   /// Écoute chaque écriture validée sur `AppDatabase` (`tableUpdates()`,
@@ -331,6 +337,7 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
   Future<void> restaurerDepuis(Directory contenuRestaure) async {
     final container = state;
     if (container == null) return;
+    await _ref.read(serveurPostesProvider.notifier).surFermetureDossier();
     _arreterAutosave();
     while (_sauvegardeEnCours) {
       await Future.delayed(const Duration(milliseconds: 50));
