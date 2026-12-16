@@ -1,7 +1,7 @@
 name: malistock_pro
 description: "Logiciel de gestion commerciale desktop pour commerçants - Mali"
 publish_to: 'none'
-version: 3.9.0+10
+version: 4.0.0+11
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

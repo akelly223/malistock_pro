@@ -35,6 +35,9 @@
 #endif
 #define MyAppPublisher "MALI_CODE CENTER"
 #define MyAppExeName "malistock_pro.exe"
+; Multi-postes : nom des règles de pare-feu. Les ports doivent rester
+; identiques à ceux de lib/core/reseau/protocole_poste.dart.
+#define ReglePareFeu "MaliStock Pro - postes vendeurs"
 ; Association du format de fichier de données .mstk (voir [Registry]
 ; ci-dessous). ProgID arbitraire mais stable — ne pas renommer une
 ; fois publié, des utilisateurs en dépendraient déjà pour ouvrir leurs
@@ -152,8 +155,19 @@ Name: "{autodesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; Task
 Name: "{userstartup}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startupicon
 
 [Run]
+; Multi-postes : autorise les postes vendeurs à joindre le PC admin.
+; Limité au réseau local (remoteip=localsubnet) et à cette application,
+; même si Windows considère le Wi-Fi de la boutique comme « public ».
+; L'ancienne règle est retirée d'abord pour ne pas s'accumuler à chaque
+; mise à jour.
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#ReglePareFeu}"""; Flags: runhidden; StatusMsg: "Configuration du pare-feu..."
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#ReglePareFeu}"" dir=in action=allow program=""{app}\{#MyAppExeName}"" protocol=TCP localport=47800 remoteip=localsubnet profile=any"; Flags: runhidden; StatusMsg: "Configuration du pare-feu..."
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#ReglePareFeu}"" dir=in action=allow program=""{app}\{#MyAppExeName}"" protocol=UDP localport=47801 remoteip=localsubnet profile=any"; Flags: runhidden; StatusMsg: "Configuration du pare-feu..."
 ; Propose de lancer l'application immédiatement après l'installation.
 Filename: "{app}\{#MyAppExeName}"; Description: "Lancer {#MyAppShortName} maintenant"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#ReglePareFeu}"""; Flags: runhidden; RunOnceId: "RetirerReglePareFeu"
 
 [UninstallDelete]
 ; IMPORTANT : on NE supprime PAS le dossier de données utilisateur
