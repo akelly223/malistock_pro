@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:malistock_pro/core/constants/app_identity.dart';
 import 'package:malistock_pro/core/reseau/connexion_poste.dart';
+import 'package:malistock_pro/core/reseau/decouverte.dart';
 import 'package:malistock_pro/core/reseau/executeur_poste.dart';
 import 'package:malistock_pro/core/reseau/garde_poste_vendeur.dart';
 import 'package:malistock_pro/core/reseau/protocole_poste.dart';
@@ -408,6 +409,13 @@ void main() {
     expect(bloque, isTrue);
     await garde.fermer();
     await vendre(admin, awa).timeout(const Duration(seconds: 5));
+  });
+
+  test('recherche du PC admin : chaque adresse voisine est interrogée', () {
+    // Partage de connexion iPhone : réseau de 14 adresses seulement.
+    final cibles = Decouverte.ciblesPour(['172.20.10.5']);
+    expect(cibles, containsAll(['172.20.10.2', '172.20.10.14', '172.20.10.15']));
+    expect(Decouverte.ciblesPour(const []), ['255.255.255.255']);
   });
 
   test('code de connexion : saisie tolérante', () {

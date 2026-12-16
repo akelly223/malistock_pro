@@ -40,25 +40,34 @@ abstract final class Decouverte {
     }, onError: (_) {});
 
     final question = ServeurPostes.questionDecouverte.codeUnits;
-    // L'adresse de diffusion générale ne part que sur UNE carte réseau :
-    // on vise aussi chaque réseau local du PC (Wi-Fi ET câble).
-    final cibles = {
-      '255.255.255.255',
-      for (final ip in await adressesLocales())
-        '${ip.substring(0, ip.lastIndexOf('.'))}.255',
-    };
+    final cibles = ciblesPour(await adressesLocales());
     for (var i = 0; i < 2; i++) {
+      var envoyes = 0;
       for (final cible in cibles) {
         try {
           socket.send(question, InternetAddress(cible),
               ProtocolePoste.portDecouverte);
         } catch (_) {}
+        // Par petits paquets : un Wi-Fi lent en perdrait une partie.
+        if (++envoyes % 32 == 0) {
+          await Future.delayed(const Duration(milliseconds: 10));
+        }
       }
       await Future.delayed(duree ~/ 2);
     }
     socket.close();
     return trouves.values.toList();
   }
+
+  /// La diffusion générale ne part que sur UNE carte réseau, et beaucoup
+  /// de Wi-Fi (box, partage de connexion d'un téléphone) la bloquent : on
+  /// interroge donc aussi chaque adresse voisine, une par une.
+  static List<String> ciblesPour(List<String> adressesDuPc) => {
+        '255.255.255.255',
+        for (final ip in adressesDuPc)
+          for (var n = 1; n <= 255; n++)
+            '${ip.substring(0, ip.lastIndexOf('.'))}.$n',
+      }.toList();
 
   /// Adresses IPv4 de ce PC, les plus probables d'une boutique d'abord.
   static Future<List<String>> adressesLocales() async {
