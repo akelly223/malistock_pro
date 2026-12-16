@@ -4,6 +4,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:path/path.dart' as p;
 
+import '../constants/db_constants.dart';
 import 'mstk_crypto.dart';
 import 'mstk_exceptions.dart';
 import 'mstk_header.dart';
@@ -42,6 +43,13 @@ class OpenedMstkContainer {
 /// `ActiveContainerContext`), exactement comme `BackupService` le fait
 /// déjà pour les sauvegardes ZIP classiques.
 abstract final class MstkContainerService {
+  /// Copie cohérente de la base (`VACUUM INTO`), posée dans le dossier
+  /// de travail par l'appelant le temps d'une sauvegarde. Si elle est
+  /// présente, c'est ELLE qui est archivée à la place de la base en
+  /// service : d'autres postes peuvent écrire pendant la compression, et
+  /// lire le fichier vivant produirait une base incohérente.
+  static const nomInstantane = 'instantane_sauvegarde.sqlite';
+
   /// Chemins actuellement ouverts par CE processus. Le verrou OS
   /// ([_verrouiller]) protège contre un autre processus (autre
   /// instance de l'app, ou double-clic pendant qu'elle tourne déjà —
@@ -153,11 +161,9 @@ abstract final class MstkContainerService {
       cheminDestination: container.cheminFichier,
       dossierSource: container.dossierTravail,
       motDePasse: motDePasse,
-      remplacerFichierVerrouille: container._verrou,
+      containerOuvert: container,
     );
     container.motDePasse = motDePasse;
-    // Reprend le verrou sur le fichier fraîchement remplacé.
-    container._verrou = await _verrouiller(File(container.cheminFichier));
   }
 
   /// Enregistre une copie de [container] à [nouveauFichier] sans
@@ -177,10 +183,16 @@ abstract final class MstkContainerService {
   /// Ferme [container] : relâche le verrou et supprime le dossier de
   /// travail temporaire. N'enregistre rien — appeler [sauvegarder]
   /// avant si besoin.
-  static Future<void> fermer(OpenedMstkContainer container) async {
+  ///
+  /// [conserverDossier] : garde le dossier de travail (enregistrement
+  /// impossible), pour que ses opérations restent récupérables.
+  static Future<void> fermer(OpenedMstkContainer container,
+      {bool conserverDossier = false}) async {
     await container._verrou.unlock();
     await container._verrou.close();
-    await TempWorkspaceService.supprimerDossier(container.dossierTravail);
+    if (!conserverDossier) {
+      await TempWorkspaceService.supprimerDossier(container.dossierTravail);
+    }
     _cheminsOuverts.remove(_cle(File(container.cheminFichier)));
   }
 
@@ -261,7 +273,7 @@ abstract final class MstkContainerService {
     required String cheminDestination,
     required Directory dossierSource,
     required String? motDePasse,
-    RandomAccessFile? remplacerFichierVerrouille,
+    OpenedMstkContainer? containerOuvert,
     Set<String> exclureALaRacine = const {},
   }) async {
     // Zip (I/O + compression synchrones) + chiffrement (PBKDF2
@@ -281,14 +293,35 @@ abstract final class MstkContainerService {
     final cheminTmp = '$cheminDestination.tmp';
     await File(cheminTmp).writeAsBytes(octetsFichier, flush: true);
 
-    if (remplacerFichierVerrouille != null) {
-      // Sous Windows, impossible de renommer par-dessus un fichier
-      // dont un handle est encore ouvert : on relâche le verrou juste
-      // avant, le temps du renommage.
-      await remplacerFichierVerrouille.unlock();
-      await remplacerFichierVerrouille.close();
+    if (containerOuvert == null) {
+      await _renommerAvecRetry(cheminTmp, cheminDestination);
+      return;
     }
-    await File(cheminTmp).rename(cheminDestination);
+    // Sous Windows, impossible de renommer par-dessus un fichier dont
+    // un handle est encore ouvert : on relâche le verrou juste avant, le
+    // temps du renommage. Le verrou est repris MÊME si le renommage
+    // échoue, sinon toutes les sauvegardes suivantes échoueraient aussi.
+    await containerOuvert._verrou.unlock();
+    await containerOuvert._verrou.close();
+    try {
+      await _renommerAvecRetry(cheminTmp, cheminDestination);
+    } finally {
+      containerOuvert._verrou = await _verrouiller(File(cheminDestination));
+    }
+  }
+
+  /// Un antivirus ou l'indexation Windows peut tenir le fichier quelques
+  /// instants : on réessaie avant d'abandonner.
+  static Future<void> _renommerAvecRetry(String source, String cible) async {
+    for (var tentative = 0; tentative < 4; tentative++) {
+      try {
+        await File(source).rename(cible);
+        return;
+      } on FileSystemException {
+        await Future.delayed(Duration(milliseconds: 150 * (tentative + 1)));
+      }
+    }
+    await File(source).rename(cible);
   }
 
   // ─── Zip en mémoire (réutilise le principe de BackupService, sans
@@ -298,10 +331,21 @@ abstract final class MstkContainerService {
       {List<String> exclureALaRacine = const []}) {
     final exclus = exclureALaRacine.map((e) => e.toLowerCase()).toSet();
     final archive = Archive();
+    final aUnInstantane =
+        File(p.join(dossier.path, nomInstantane)).existsSync();
     for (final entite in dossier.listSync(recursive: true)) {
       if (entite is! File) continue;
-      final cheminRelatif =
+      var cheminRelatif =
           p.relative(entite.path, from: dossier.path).replaceAll('\\', '/');
+      if (aUnInstantane) {
+        // L'instantané remplace la base et ses annexes -wal/-shm/-journal.
+        if (cheminRelatif.startsWith(DbConstants.dbFileName)) continue;
+        if (cheminRelatif == nomInstantane) {
+          cheminRelatif = DbConstants.dbFileName;
+        } else if (cheminRelatif.startsWith(nomInstantane)) {
+          continue;
+        }
+      }
       if (exclus.contains(cheminRelatif.split('/').first.toLowerCase())) {
         continue;
       }

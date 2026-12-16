@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import '../../app/providers/active_container_provider.dart';
 import '../../core/container/mstk_exceptions.dart';
 import '../../core/container/recent_files_service.dart';
+import '../../core/container/recuperation_service.dart';
+import '../../core/utils/date_formatter.dart';
 import 'widgets/mot_de_passe_dialog.dart';
 
 /// Actions "Fichier" (Nouveau, Ouvrir, Enregistrer une copie sous,
@@ -100,11 +102,16 @@ abstract final class ContainerActions {
     String chemin, {
     String? motDePasse,
   }) async {
+    // Capturés avant l'ouverture : le routeur quitte l'écran d'accueil
+    // dès que le fichier est ouvert, `context` et `ref` ne sont alors
+    // plus utilisables.
+    final notifier = ref.read(activeContainerProvider.notifier);
+    final navigateur = Navigator.of(context, rootNavigator: true);
+    final messager = ScaffoldMessenger.of(context);
     try {
-      await ref
-          .read(activeContainerProvider.notifier)
-          .ouvrir(File(chemin), motDePasse: motDePasse);
+      await notifier.ouvrir(File(chemin), motDePasse: motDePasse);
       await RecentFilesService.ajouter(chemin);
+      await _proposerRecuperation(notifier, navigateur, messager, chemin);
       if (context.mounted) context.go('/dashboard');
     } on MstkAuthentificationException {
       if (!context.mounted) return;
@@ -121,6 +128,60 @@ abstract final class ContainerActions {
           motDePasse: saisi);
     } catch (e) {
       if (context.mounted) _erreur(context, e);
+    }
+  }
+
+  /// Si une session précédente sur ce fichier a été coupée net (panne de
+  /// courant, plantage), propose de récupérer ses dernières opérations.
+  /// Proposé AVANT toute nouvelle saisie : les récupérer plus tard
+  /// écraserait le travail fait entre-temps.
+  static Future<void> _proposerRecuperation(
+    ActiveContainerNotifier notifier,
+    NavigatorState navigateur,
+    ScaffoldMessengerState messager,
+    String chemin,
+  ) async {
+    final sessions = await notifier.sessionsInterrompues();
+    if (sessions.isEmpty || !navigateur.mounted) return;
+
+    final derniere = sessions.first;
+    final fichierPlusRecent =
+        File(chemin).lastModifiedSync().isAfter(derniere.date);
+    final recuperer = await showDialog<bool>(
+      context: navigateur.context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Récupérer les dernières opérations ?'),
+        content: Text(
+          'MaliStock Pro s\'est arrêté brutalement (coupure de courant ?). '
+          'Des opérations faites jusqu\'au '
+          '${DateFormatter.formatDateTime(derniere.date)} n\'avaient pas '
+          'encore été enregistrées dans ce fichier.\n\n'
+          'Une copie du fichier actuel sera gardée à côté, par sécurité.'
+          '${fichierPlusRecent ? '\n\nAttention : ce fichier a été modifié '
+              'après cette date. La récupération remplacera ces '
+              'modifications.' : ''}',
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Ignorer et supprimer')),
+          FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Récupérer')),
+        ],
+      ),
+    );
+    if (recuperer == null) return;
+    if (recuperer) {
+      final copie = await notifier.recupererSession(derniere);
+      messager.showSnackBar(SnackBar(
+        content: Text('Opérations récupérées. Ancienne version : $copie'),
+        duration: const Duration(seconds: 8),
+      ));
+    }
+    for (final s in recuperer ? sessions.skip(1) : sessions) {
+      await RecuperationService.abandonner(s);
     }
   }
 
