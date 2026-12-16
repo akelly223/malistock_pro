@@ -35,6 +35,7 @@ import '../../domain/repositories/receipt_repository.dart';
 import '../../domain/repositories/inventory_repository.dart';
 import '../../core/reseau/executeur_poste.dart';
 import '../../core/services/draft_service.dart';
+import '../../data/repositories/caisse_repository.dart';
 import '../../data/repositories/poste_repositories.dart';
 import 'poste_vendeur_provider.dart';
 
@@ -117,6 +118,10 @@ final settingsRepositoryProvider = Provider<SettingsRepository>(
 final receiptRepositoryProvider = Provider<ReceiptRepository>(
   (ref) => ReceiptRepositoryImpl(ref.watch(databaseProvider),
       avecAchats: ref.watch(posteVendeurProvider) == null),
+);
+
+final caisseRepositoryProvider = Provider<CaisseRepository>(
+  (ref) => CaisseRepository(ref.watch(databaseProvider)),
 );
 
 final inventoryRepositoryProvider = Provider<InventoryRepository>(

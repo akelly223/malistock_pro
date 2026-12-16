@@ -21,6 +21,7 @@ import 'package:malistock_pro/domain/entities/remise_globale.dart';
 import 'package:malistock_pro/presentation/alerts/providers/stock_alerts_provider.dart';
 import 'package:malistock_pro/presentation/articles/providers/article_provider.dart';
 import 'package:malistock_pro/presentation/auth/providers/auth_provider.dart';
+import 'package:malistock_pro/presentation/caisse/providers/caisse_provider.dart';
 import 'package:malistock_pro/presentation/clients/providers/client_provider.dart';
 import 'package:malistock_pro/presentation/commercial_documents/providers/commercial_document_providers.dart';
 import 'package:malistock_pro/presentation/debts/debts_list_screen.dart';
@@ -107,6 +108,9 @@ void main() {
     final user =
         await poste.read(authRepositoryProvider).login('awa', '1234');
     poste.read(sessionProvider.notifier).setUser(user!);
+    await poste
+        .read(caisseRepositoryProvider)
+        .ouvrir(userId: awa, userNom: 'Awa', fondInitial: 0);
   });
 
   tearDown(() async {
@@ -172,6 +176,8 @@ void main() {
     await poste.read(tvaRatesProvider.future);
     await poste.read(invoicesListProvider.future);
     await poste.read(storesListProvider.future);
+    final caisse = await poste.read(maCaisseProvider.future);
+    expect(caisse!.especesAttendues, 4000);
     expect(await poste.read(paymentReceiptsProvider.future), hasLength(1));
     final settings = await poste.read(appSettingsProvider.future);
     expect(settings.nomEntreprise, 'Chez Awa');

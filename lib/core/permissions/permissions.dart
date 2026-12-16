@@ -34,6 +34,8 @@ class Permissions {
 
   static const List<String> _routesAutoriseesPosteVendeur = [
     '/ventes',
+    '/caisse',
+    '/proformas',
     '/articles',
     '/clients',
     '/debts',
@@ -54,6 +56,7 @@ class Permissions {
     '/quotes',
     '/factures-v2',
     '/ventes',
+    '/caisse',
     '/about',
     '/licence',
   ];
@@ -107,6 +110,10 @@ class Permissions {
 
   /// Créer ou modifier une fiche client : jamais depuis un poste vendeur.
   static bool peutGererClients(UserEntity? user) => !posteVendeur;
+
+  /// Un vendeur ne voit que sa propre caisse.
+  static bool peutVoirToutesLesCaisses(UserEntity? user) =>
+      user?.estAdmin ?? false;
 
   /// Annuler, transformer ou comptabiliser une vente remet du stock ou
   /// fige les comptes : pas depuis un poste vendeur.

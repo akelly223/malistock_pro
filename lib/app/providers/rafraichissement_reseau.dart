@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../presentation/alerts/providers/stock_alerts_provider.dart';
 import '../../presentation/articles/providers/article_provider.dart';
+import '../../presentation/caisse/providers/caisse_provider.dart';
 import '../../presentation/clients/providers/client_provider.dart';
 import '../../presentation/commercial_documents/providers/commercial_document_providers.dart';
 import '../../presentation/dashboard/providers/dashboard_provider.dart';
@@ -111,6 +112,11 @@ class _RafraichissementReseauState
     }
     if (touche(const {'quotes', 'quote_items'})) {
       ref.invalidate(quoteByIdProvider);
+    }
+    if (touche(const {'caisse_sessions', 'caisse_mouvements'})) {
+      ref.invalidate(maCaisseProvider);
+      ref.invalidate(caissesDuJourProvider);
+      ref.invalidate(caissesOublieesProvider);
     }
     if (ventes || stock) ref.invalidate(dashboardStatsProvider);
     if (touche(const {'app_settings'})) ref.invalidate(appSettingsProvider);

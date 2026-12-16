@@ -3,7 +3,9 @@ import '../local/database.dart';
 import '../local/tables/payments_table.dart';
 import '../../domain/entities/payment.dart';
 import '../../domain/entities/client_debt.dart';
+import '../../domain/entities/caisse.dart';
 import '../../domain/repositories/payment_repository.dart';
+import 'caisse_repository.dart';
 
 class PaymentRepositoryImpl implements PaymentRepository {
   final AppDatabase db;
@@ -72,6 +74,13 @@ class PaymentRepositoryImpl implements PaymentRepository {
         invoiceId,
         nouveauMontantPaye,
         invoice.totalFinal,
+      );
+      await CaisseRepository(db).encaisser(
+        userId: userId,
+        montant: montant,
+        mode: modePaiement,
+        numero: invoice.numero,
+        type: TypeMouvementCaisse.encaissement,
       );
 
       // Réduit la dette client associée à cette facture si elle existe.
@@ -183,6 +192,13 @@ class PaymentRepositoryImpl implements PaymentRepository {
             doc.id,
             doc.montantPaye + montantApplique,
             doc.totalTtc,
+          );
+          await CaisseRepository(db).encaisser(
+            userId: userId,
+            montant: montantApplique,
+            mode: modePaiement,
+            numero: doc.numero,
+            type: TypeMouvementCaisse.encaissement,
           );
           restant -= montantApplique;
         } else {

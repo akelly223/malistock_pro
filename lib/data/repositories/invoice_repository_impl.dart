@@ -6,7 +6,9 @@ import '../local/tables/payments_table.dart';
 import '../local/tables/stock_movements_table.dart';
 import '../local/tables/purchases_table.dart';
 import '../../domain/entities/invoice.dart';
+import '../../domain/entities/caisse.dart';
 import '../../domain/entities/cart_item_input.dart';
+import 'caisse_repository.dart';
 import '../../domain/repositories/invoice_repository.dart';
 import '../../domain/exceptions/stock_insuffisant_exception.dart';
 import '../../core/constants/db_constants.dart';
@@ -241,6 +243,15 @@ class InvoiceRepositoryImpl implements InvoiceRepository {
           numeroRecu: Value(numeroRecu),
         ));
       }
+
+      await CaisseRepository(db).encaisser(
+        userId: userId,
+        montant:
+            montantPayeInitial < totalFinal ? montantPayeInitial : totalFinal,
+        mode: modePaiementInitial,
+        numero: numero,
+        type: TypeMouvementCaisse.vente,
+      );
 
       // Crée la dette client si la facture n'est pas totalement payée.
       if (clientId != null && resteAPayer > 0) {

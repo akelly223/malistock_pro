@@ -187,13 +187,24 @@ class GardePosteVendeur extends QueryInterceptor {
     }
   }
 
-  /// Un poste ne crée que des ventes. Annuler une vente, ou faire un
+  static final _clotureCaisse = RegExp(
+      r'WHERE id = \? AND date_cloture IS NULL AND user_id = \?$');
+
+  /// Un vendeur ne clôture que sa propre caisse, encore ouverte.
+  void _verifierCaisse(String table, String sql, List<Object?> args) {
+    if (table != 'caisse_sessions' || !_update.hasMatch(sql)) return;
+    if (!_clotureCaisse.hasMatch(sql) || args.last != utilisateurId) {
+      throw const AccesPosteRefuseException('caisse d\'un autre vendeur');
+    }
+  }
+
+  /// Un poste crée des ventes et des devis. Annuler une vente, ou faire un
   /// avoir ou un retour, remet du stock et sort de l'argent : admin.
   static void _verifierDocument(String table, List<Object?> args) {
     if (table != 'commercial_documents') return;
     const reserves = {
       'annule', 'avoir', 'bon_retour', 'bon_livraison', 'bon_commande',
-      'preparation_livraison', 'proforma', //
+      'preparation_livraison', //
     };
     if (args.any(reserves.contains)) {
       throw const AccesPosteRefuseException('annulation ou autre document');
@@ -223,6 +234,7 @@ class GardePosteVendeur extends QueryInterceptor {
     _activite(executor);
     final table = verifierEcriture(sql);
     _verifierDocument(table, args);
+    _verifierCaisse(table, sql, args);
     if (_delete.hasMatch(sql)) await _verifierAuteur(executor, table, sql, args);
     final resultat = await action();
     _noter(executor, table);
@@ -257,9 +269,10 @@ class GardePosteVendeur extends QueryInterceptor {
     _activite(executor);
     final tables = statements.statements.map(verifierEcriture).toSet();
     for (final a in statements.arguments) {
-      _verifierDocument(
-          verifierEcriture(statements.statements[a.statementIndex]),
-          a.arguments);
+      final sql = statements.statements[a.statementIndex];
+      final table = verifierEcriture(sql);
+      _verifierDocument(table, a.arguments);
+      _verifierCaisse(table, sql, a.arguments);
     }
     if (statements.statements.any(_delete.hasMatch)) {
       throw const AccesPosteRefuseException('suppression groupée');

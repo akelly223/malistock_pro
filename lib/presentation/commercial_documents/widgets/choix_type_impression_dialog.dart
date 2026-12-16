@@ -2,16 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../app/theme/app_colors.dart';
+import '../../../core/permissions/permissions.dart';
 import '../../../domain/entities/document_type.dart';
 
 /// Types proposés par « Imprimer… » sur l'écran de vente, dans l'ordre de
 /// la chaîne commerciale (comme dans Sage). Raccourcis clavier 1 à 4.
-const typesImpressionVente = [
-  DocumentType.proforma,
-  DocumentType.bonCommande,
-  DocumentType.bonLivraison,
-  DocumentType.facture,
-];
+/// Un poste vendeur ne fait que des proformas et des factures.
+List<DocumentType> get typesImpressionVente => [
+      DocumentType.proforma,
+      if (!Permissions.posteVendeur) ...[
+        DocumentType.bonCommande,
+        DocumentType.bonLivraison,
+      ],
+      DocumentType.facture,
+    ];
 
 IconData _icone(DocumentType type) => switch (type) {
       DocumentType.proforma => Icons.request_quote_outlined,

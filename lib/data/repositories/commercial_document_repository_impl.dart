@@ -7,6 +7,8 @@ import '../../domain/entities/document_input.dart';
 import '../../domain/repositories/commercial_document_repository.dart';
 import '../../domain/exceptions/document_verrouille_exception.dart';
 import '../../domain/exceptions/stock_insuffisant_exception.dart';
+import '../../domain/entities/caisse.dart';
+import 'caisse_repository.dart';
 import '../../core/services/tva_calculation_service.dart';
 import '../../core/services/stock_impact_service.dart';
 import '../../core/services/document_transformation_service.dart';
@@ -16,9 +18,11 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
   final _tva = const TVACalculationService();
   final _transformRules = const DocumentTransformationService();
   late final StockImpactService _stock;
+  late final CaisseRepository _caisse;
 
   CommercialDocumentRepositoryImpl(this._db) {
     _stock = StockImpactService(_db);
+    _caisse = CaisseRepository(_db);
   }
 
   // ── Mapping Drift → Entity ────────────────────────────────────────────────
@@ -464,6 +468,16 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
       }
       await _db.commercialDocumentsDao
           .mettreAJourMontantPaye(docId, montantPayeInitial, totaux.ttc);
+      await _caisse.encaisser(
+        userId: userId,
+        // Au-delà du total, c'est la monnaie rendue au client.
+        montant: montantPayeInitial < totaux.ttc
+            ? montantPayeInitial
+            : totaux.ttc,
+        mode: modePaiementInitial,
+        numero: numero,
+        type: TypeMouvementCaisse.vente,
+      );
 
       return docId;
     });
@@ -605,6 +619,12 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
       }
       await _db.commercialDocumentsDao
           .mettreAJourMontantPaye(docId, montantPaye, totaux.ttc);
+      await _caisse.rembourser(
+        userId: userId,
+        montant: aRendre,
+        numero: row.numero,
+        type: TypeMouvementCaisse.remboursement,
+      );
 
       await _ajouterHistorique(
         documentId: docId,
@@ -695,6 +715,17 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
 
       await _db.commercialDocumentsDao
           .mettreAJourStatut(id, DocumentStatut.annule.code);
+      if (type == DocumentType.facture ||
+          type == DocumentType.factureComptabilisee) {
+        await _caisse.rembourser(
+          userId: userId,
+          montant: row.montantPaye < row.totalTtc
+              ? row.montantPaye
+              : row.totalTtc,
+          numero: row.numero,
+          type: TypeMouvementCaisse.annulation,
+        );
+      }
 
       await _ajouterHistorique(
         documentId: id,
@@ -877,6 +908,10 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
       if (reste <= 0.01) {
         throw Exception('${row.numero} est déjà entièrement réglée');
       }
+      if (paiement.montant > reste + 0.01) {
+        throw Exception('Il ne reste que ${reste.toStringAsFixed(0)} FCFA à '
+            'payer sur ${row.numero}');
+      }
 
       final numeroRecu =
           await _db.documentCountersDao.genererProchainNumero('REC');
@@ -897,6 +932,17 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
       final nouveauMontantPaye = row.montantPaye + paiement.montant;
       await _db.commercialDocumentsDao
           .mettreAJourMontantPaye(docId, nouveauMontantPaye, row.totalTtc);
+      // Un avoir imputé n'est pas de l'argent reçu.
+      if (paiement.avoirDocumentId == null &&
+          paiement.modePaiement != 'avoir') {
+        await _caisse.encaisser(
+          userId: userId,
+          montant: paiement.montant,
+          mode: paiement.modePaiement,
+          numero: row.numero,
+          type: TypeMouvementCaisse.encaissement,
+        );
+      }
 
       await _ajouterHistorique(
         documentId: docId,

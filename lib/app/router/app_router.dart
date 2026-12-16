@@ -15,6 +15,7 @@ import '../../presentation/container/accueil_screen.dart';
 import '../../presentation/dashboard/dashboard_screen.dart';
 import '../../presentation/articles/articles_list_screen.dart';
 import '../../presentation/articles/article_form_screen.dart';
+import '../../presentation/caisse/caisse_screen.dart';
 import '../../presentation/clients/clients_list_screen.dart';
 import '../../presentation/clients/client_form_screen.dart';
 import '../../presentation/clients/client_detail_screen.dart';
@@ -286,7 +287,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/invoices/new',
-            builder: (context, state) => const InvoiceFormScreen(),
+            builder: (context, state) =>
+                const CaisseRequise(child: InvoiceFormScreen()),
           ),
           GoRoute(
             path: '/invoices/:id',
@@ -506,10 +508,16 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/factures-v2/new',
-            builder: (_, __) => const DocumentFormScreen(
-              type: DocumentType.facture,
-              routePrefix: '/factures-v2',
+            builder: (_, __) => const CaisseRequise(
+              child: DocumentFormScreen(
+                type: DocumentType.facture,
+                routePrefix: '/factures-v2',
+              ),
             ),
+          ),
+          GoRoute(
+            path: '/caisse',
+            builder: (_, __) => const CaisseScreen(),
           ),
           GoRoute(
             path: '/factures-v2/:id',

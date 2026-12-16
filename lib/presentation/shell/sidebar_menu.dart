@@ -29,6 +29,7 @@ const _entries = <_Entry>[
   _Entry('Tableau de bord', Icons.dashboard_rounded, '/dashboard'),
   _Entry('Ventes', Icons.point_of_sale_rounded, '/factures-v2',
       ['/ventes', '/invoices', '/quotes', '/proformas']),
+  _Entry('Caisse', Icons.savings_rounded, '/caisse'),
   _Entry('Achats', Icons.shopping_cart_rounded, '/purchases'),
   _Entry('Dépenses', Icons.payments_rounded, '/depenses'),
   _Entry('Articles', Icons.inventory_2_rounded, '/articles'),

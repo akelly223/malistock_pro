@@ -29,6 +29,7 @@ import 'tables/document_history_table.dart';
 import 'tables/drafts_table.dart';
 import 'tables/inventories_table.dart';
 import 'tables/expenses_table.dart';
+import 'tables/caisse_table.dart';
 
 import 'daos/users_dao.dart';
 import 'daos/stores_dao.dart';
@@ -84,6 +85,8 @@ part 'database.g.dart';
     Inventories,
     InventoryLines,
     Expenses,
+    CaisseSessions,
+    CaisseMouvements,
   ],
   daos: [
     UsersDao,
@@ -110,7 +113,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(QueryExecutor executor) : super(executor);
 
   /// Aussi comparée entre le PC admin et les postes vendeurs.
-  static const versionSchema = 25;
+  static const versionSchema = 26;
 
   @override
   int get schemaVersion => versionSchema;
@@ -484,6 +487,15 @@ class AppDatabase extends _$AppDatabase {
             await _creerTriggersPrixRevient();
           }
 
+          if (from < 26) {
+            _log('Migration v26 : caisse par vendeur');
+            await _creerTableSiAbsente(
+                'caisse_sessions', () => m.createTable(caisseSessions));
+            await _creerTableSiAbsente(
+                'caisse_mouvements', () => m.createTable(caisseMouvements));
+            await _creerIndexesPerformance();
+          }
+
           _log('Migration v$from → v$to terminée avec succès');
         },
         beforeOpen: (details) async {
@@ -617,6 +629,13 @@ class AppDatabase extends _$AppDatabase {
           'CREATE UNIQUE INDEX IF NOT EXISTS ux_articles_code_barres ON articles(code_barres) WHERE code_barres IS NOT NULL',
       'ix_purchases_date_creation_statut':
           'CREATE INDEX IF NOT EXISTS ix_purchases_date_creation_statut ON purchases(date_creation, statut)',
+      // Jamais deux caisses ouvertes pour le même vendeur.
+      'ux_caisse_sessions_ouverte':
+          'CREATE UNIQUE INDEX IF NOT EXISTS ux_caisse_sessions_ouverte ON caisse_sessions(user_id) WHERE date_cloture IS NULL',
+      'ix_caisse_mouvements_session_id':
+          'CREATE INDEX IF NOT EXISTS ix_caisse_mouvements_session_id ON caisse_mouvements(session_id)',
+      'ix_caisse_mouvements_document_numero':
+          'CREATE INDEX IF NOT EXISTS ix_caisse_mouvements_document_numero ON caisse_mouvements(document_numero)',
       'ix_quotes_date_creation':
           'CREATE INDEX IF NOT EXISTS ix_quotes_date_creation ON quotes(date_creation)',
     };
