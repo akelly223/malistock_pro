@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 import '../local/database.dart';
 import '../../domain/entities/commercial_document.dart';
@@ -52,20 +53,65 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
         dateCreation: p.dateCreation,
       );
 
-  Future<DocumentEntity> _toEntity(CommercialDocument doc) async {
-    final ligneRows =
-        await _db.commercialDocumentsDao.getLignesDuDocument(doc.id);
-    final paiementRows =
-        await _db.commercialDocumentsDao.getPaiementsDuDocument(doc.id);
+  Future<DocumentEntity> _toEntity(CommercialDocument doc) async =>
+      (await _toEntities([doc])).single;
 
-    String? clientNom;
-    String? clientNif;
-    if (doc.clientId != null) {
-      final c = await _db.clientsDao.getClientById(doc.clientId!);
-      clientNom = c?.nom;
-      clientNif = c?.nif;
+  /// Convertit une liste en chargeant lignes, paiements, clients et
+  /// magasins en une fois. Une requête par document passerait inaperçue
+  /// en local, mais prendrait plusieurs secondes sur un poste vendeur où
+  /// chacune traverse le réseau.
+  Future<List<DocumentEntity>> _toEntities(
+      List<CommercialDocument> docs) async {
+    final lignes = <int, List<DocumentLine>>{};
+    final paiements = <int, List<DocumentPayment>>{};
+    final clients = <int, Client>{};
+    final magasins = <int, Store>{};
+
+    for (final ids in docs.map((d) => d.id).slices(500)) {
+      final lignesLues = await (_db.select(_db.documentLines)
+            ..where((l) => l.documentId.isIn(ids))
+            ..orderBy([(l) => OrderingTerm.asc(l.position)]))
+          .get();
+      for (final l in lignesLues) {
+        (lignes[l.documentId] ??= []).add(l);
+      }
+      final paiementsLus = await (_db.select(_db.documentPayments)
+            ..where((p) => p.documentId.isIn(ids))
+            ..orderBy([(p) => OrderingTerm.asc(p.datePaiement)]))
+          .get();
+      for (final p in paiementsLus) {
+        (paiements[p.documentId] ??= []).add(p);
+      }
     }
-    final store = await _db.storesDao.getStoreById(doc.storeId);
+    final idsClients = docs.map((d) => d.clientId).nonNulls.toSet();
+    for (final ids in idsClients.slices(500)) {
+      for (final c in await (_db.select(_db.clients)
+            ..where((c) => c.id.isIn(ids)))
+          .get()) {
+        clients[c.id] = c;
+      }
+    }
+    if (docs.isNotEmpty) {
+      for (final s in await _db.select(_db.stores).get()) {
+        magasins[s.id] = s;
+      }
+    }
+    return [
+      for (final d in docs)
+        _assembler(d, lignes[d.id] ?? const [], paiements[d.id] ?? const [],
+            clients[d.clientId], magasins[d.storeId]),
+    ];
+  }
+
+  DocumentEntity _assembler(
+    CommercialDocument doc,
+    List<DocumentLine> ligneRows,
+    List<DocumentPayment> paiementRows,
+    Client? client,
+    Store? store,
+  ) {
+    final clientNom = client?.nom;
+    final clientNif = client?.nif;
 
     return DocumentEntity(
       id: doc.id,
@@ -171,22 +217,12 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
 
   @override
   Future<List<DocumentEntity>> getParType(DocumentType type) async {
-    final rows = await _db.commercialDocumentsDao.getParType(type.code);
-    final result = <DocumentEntity>[];
-    for (final r in rows) {
-      result.add(await _toEntity(r));
-    }
-    return result;
+    return _toEntities(await _db.commercialDocumentsDao.getParType(type.code));
   }
 
   @override
   Future<List<DocumentEntity>> getVentes() async {
-    final rows = await _db.commercialDocumentsDao.getVentes();
-    final result = <DocumentEntity>[];
-    for (final r in rows) {
-      result.add(await _toEntity(r));
-    }
-    return result;
+    return _toEntities(await _db.commercialDocumentsDao.getVentes());
   }
 
   @override
@@ -194,11 +230,7 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
       DocumentType type, DocumentStatut statut) async {
     final rows = await _db.commercialDocumentsDao
         .getParTypeEtStatut(type.code, statut.code);
-    final result = <DocumentEntity>[];
-    for (final r in rows) {
-      result.add(await _toEntity(r));
-    }
-    return result;
+    return _toEntities(rows);
   }
 
   @override
@@ -209,22 +241,12 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
 
   @override
   Future<List<DocumentEntity>> getParClient(int clientId) async {
-    final rows = await _db.commercialDocumentsDao.getParClient(clientId);
-    final result = <DocumentEntity>[];
-    for (final r in rows) {
-      result.add(await _toEntity(r));
-    }
-    return result;
+    return _toEntities(await _db.commercialDocumentsDao.getParClient(clientId));
   }
 
   @override
   Future<List<DocumentEntity>> getEnfants(int parentId) async {
-    final rows = await _db.commercialDocumentsDao.getEnfants(parentId);
-    final result = <DocumentEntity>[];
-    for (final r in rows) {
-      result.add(await _toEntity(r));
-    }
-    return result;
+    return _toEntities(await _db.commercialDocumentsDao.getEnfants(parentId));
   }
 
   // ── Création ──────────────────────────────────────────────────────────────
@@ -490,17 +512,20 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
     required int userId,
     required String userNom,
   }) async {
-    final row = await _db.commercialDocumentsDao.getParId(docId);
-    if (row == null) throw Exception('Document $docId non trouvé');
-    final avant = await _toEntity(row);
-    if (!avant.estVenteModifiable) {
-      throw DocumentVerrouillException(numero: row.numero, statut: row.statut);
-    }
-    if (input.lignes.isEmpty) {
-      throw Exception('Une vente doit contenir au moins un article');
-    }
-
+    // Lecture DANS la transaction, ici et plus bas : un autre poste peut
+    // modifier ou encaisser la même vente au même moment.
     return _db.transaction(() async {
+      final row = await _db.commercialDocumentsDao.getParId(docId);
+      if (row == null) throw Exception('Document $docId non trouvé');
+      final avant = await _toEntity(row);
+      if (!avant.estVenteModifiable) {
+        throw DocumentVerrouillException(
+            numero: row.numero, statut: row.statut);
+      }
+      if (input.lignes.isEmpty) {
+        throw Exception('Une vente doit contenir au moins un article');
+      }
+
       // ── Différence de quantité par article (nouveau − ancien) ──────────
       final deltas = <int, double>{};
       for (final l in avant.lignes) {
@@ -601,13 +626,14 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
   @override
   Future<void> valider(int id,
       {required int userId, required String userNom}) async {
-    final row = await _db.commercialDocumentsDao.getParId(id);
-    if (row == null) throw Exception('Document $id non trouvé');
-    if (row.statut != DocumentStatut.brouillon.code) {
-      throw DocumentVerrouillException(numero: row.numero, statut: row.statut);
-    }
-
     await _db.transaction(() async {
+      final row = await _db.commercialDocumentsDao.getParId(id);
+      if (row == null) throw Exception('Document $id non trouvé');
+      if (row.statut != DocumentStatut.brouillon.code) {
+        throw DocumentVerrouillException(
+            numero: row.numero, statut: row.statut);
+      }
+
       final now = DateTime.now();
       await _db.commercialDocumentsDao.mettreAJourStatut(
         id,
@@ -643,10 +669,14 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
       {required int userId,
       required String userNom,
       required String motif}) async {
-    final row = await _db.commercialDocumentsDao.getParId(id);
-    if (row == null) throw Exception('Document $id non trouvé');
-
     await _db.transaction(() async {
+      final row = await _db.commercialDocumentsDao.getParId(id);
+      if (row == null) throw Exception('Document $id non trouvé');
+      if (row.statut == DocumentStatut.annule.code) {
+        throw DocumentVerrouillException(
+            numero: row.numero, statut: row.statut);
+      }
+
       // Si BL validé annulé → reverse le stock.
       final type = DocumentType.fromCode(row.type);
       if (row.statut == DocumentStatut.valide.code) {
@@ -681,16 +711,16 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
   @override
   Future<void> comptabiliser(int id,
       {required int userId, required String userNom}) async {
-    final row = await _db.commercialDocumentsDao.getParId(id);
-    if (row == null) throw Exception('Document $id non trouvé');
-
-    final type = DocumentType.fromCode(row.type);
-    if (type != DocumentType.facture ||
-        row.statut != DocumentStatut.valide.code) {
-      throw Exception('Seule une facture validée peut être comptabilisée');
-    }
-
     await _db.transaction(() async {
+      final row = await _db.commercialDocumentsDao.getParId(id);
+      if (row == null) throw Exception('Document $id non trouvé');
+
+      final type = DocumentType.fromCode(row.type);
+      if (type != DocumentType.facture ||
+          row.statut != DocumentStatut.valide.code) {
+        throw Exception('Seule une facture validée peut être comptabilisée');
+      }
+
       // Changement de TYPE uniquement (pas de statut) : la facture
       // comptabilisée reste le même document — numéro, montant payé,
       // paiements, client et lignes ne sont pas touchés.
@@ -717,15 +747,16 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
     required String userNom,
     Map<int, double>? quantitesParLigneId,
   }) async {
-    final sourceRow = await _db.commercialDocumentsDao.getParId(sourceId);
-    if (sourceRow == null) throw Exception('Document $sourceId non trouvé');
-
-    final sourceEntity = await _toEntity(sourceRow);
-
-    // Validation des règles métier (lève TransformationImpossibleException si KO)
-    _transformRules.validerTransformation(sourceEntity, cibleType);
-
     return _db.transaction(() async {
+      final sourceRow = await _db.commercialDocumentsDao.getParId(sourceId);
+      if (sourceRow == null) throw Exception('Document $sourceId non trouvé');
+
+      final sourceEntity = await _toEntity(sourceRow);
+
+      // Validation des règles métier (lève TransformationImpossibleException
+      // si KO)
+      _transformRules.validerTransformation(sourceEntity, cibleType);
+
       final estPartielle =
           _transformRules.estPartielle(sourceEntity, quantitesParLigneId);
 
@@ -838,10 +869,15 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
     required int userId,
     required String userNom,
   }) async {
-    final row = await _db.commercialDocumentsDao.getParId(docId);
-    if (row == null) throw Exception('Document $docId non trouvé');
-
     await _db.transaction(() async {
+      final row = await _db.commercialDocumentsDao.getParId(docId);
+      if (row == null) throw Exception('Document $docId non trouvé');
+      final reste = row.totalTtc - row.montantPaye;
+      // Deux postes encaissent la même facture : le second est prévenu.
+      if (reste <= 0.01) {
+        throw Exception('${row.numero} est déjà entièrement réglée');
+      }
+
       final numeroRecu =
           await _db.documentCountersDao.genererProchainNumero('REC');
       await _db.commercialDocumentsDao.ajouterPaiement(
