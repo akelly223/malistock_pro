@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import '../../../core/utils/recherche_texte.dart';
 import '../database.dart';
 import '../tables/articles_table.dart';
 import '../tables/categories_table.dart';
@@ -40,19 +41,56 @@ class ArticlesDao extends DatabaseAccessor<AppDatabase>
         .getSingleOrNull();
   }
 
-  /// Suggestion automatique lors de la saisie : recherche LIKE sur le
-  /// nom, le code ou le code-barres, limitée à 5 résultats pour rester
-  /// rapide et pertinent (ex: "ri" -> "Riz local", "Riz parfumé").
-  Future<List<Article>> searchArticles(String query) {
-    final likeQuery = '%$query%';
-    return (select(articles)
-          ..where((a) =>
-              a.actif.equals(true) &
-              (a.nom.like(likeQuery) |
-                  a.code.like(likeQuery) |
-                  a.codeBarres.like(likeQuery)))
-          ..limit(5))
-        .get();
+  /// Recherche d'articles : chaque mot saisi doit se trouver quelque part
+  /// (début, milieu ou fin) dans le nom, le code ou le code-barres, dans
+  /// n'importe quel ordre, sans tenir compte des accents ni des
+  /// majuscules. Tous les articles trouvés sont retournés, les plus
+  /// pertinents d'abord (ex: "recha" -> toutes les recharges).
+  ///
+  /// Le filtrage est fait en SQL pour qu'un poste vendeur ne reçoive par
+  /// le réseau que les articles trouvés.
+  Future<List<Article>> searchArticles(String query) async {
+    final mots = motsRecherche(query);
+    if (mots.isEmpty) return const [];
+
+    String colle(String colonne) =>
+        "replace(replace(replace(replace($colonne, ' ', ''), '-', ''), "
+        "'_', ''), '.', '')";
+    const parMot = '(nom GLOB ? OR code GLOB ? OR code_barres GLOB ?)';
+    final toutColle = motifGlobContient(mots.join());
+
+    final rows = await customSelect(
+      'SELECT * FROM articles WHERE actif = 1 AND ('
+      '(${List.filled(mots.length, parMot).join(' AND ')}) '
+      // Saisie sans les séparateurs : « blocr » trouve « BLO_CR ».
+      'OR ${colle('nom')} GLOB ? OR ${colle('code')} GLOB ? '
+      'OR code_barres GLOB ?)',
+      variables: [
+        for (final mot in mots)
+          for (var i = 0; i < 3; i++)
+            Variable.withString(motifGlobContient(mot)),
+        for (var i = 0; i < 3; i++) Variable.withString(toutColle),
+      ],
+      readsFrom: {articles},
+    ).get();
+
+    final trouves = [
+      for (final a in rows.map((row) => articles.map(row.data)))
+        (
+          article: a,
+          nom: normaliserTexte(a.nom),
+          rang: rangPertinence(
+            mots: mots,
+            nom: a.nom,
+            code: a.code,
+            codeBarres: a.codeBarres,
+          ),
+        ),
+    ]..sort((a, b) {
+        final parRang = a.rang.compareTo(b.rang);
+        return parRang != 0 ? parRang : a.nom.compareTo(b.nom);
+      });
+    return [for (final t in trouves) t.article];
   }
 
   /// Articles dont le stock total est inférieur ou égal au seuil minimum.

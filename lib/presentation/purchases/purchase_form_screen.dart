@@ -483,7 +483,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
           Expanded(
             flex: 3,
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -516,7 +516,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
                     onCreateArticle: _ouvrirCreationArticle,
                     autofocus: true,
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 10),
                   Expanded(
                     child: _panier.isEmpty
                         ? Center(
@@ -529,7 +529,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
                         : ListView.separated(
                             itemCount: _panier.length,
                             separatorBuilder: (_, __) =>
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 4),
                             itemBuilder: (context, index) {
                               return _PurchaseLineTile(
                                 key: ValueKey(_panier[index].articleId),
@@ -567,6 +567,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
                         const SizedBox(height: 6),
                         DropdownButtonFormField<int>(
                           value: _storeId,
+                          isExpanded: true,
                           items: stores
                               .map((s) => DropdownMenuItem(
                                   value: s.id, child: Text(s.nom)))
@@ -591,6 +592,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
                         const SizedBox(height: 6),
                         DropdownButtonFormField<int>(
                           value: _supplierId,
+                          isExpanded: true,
                           decoration: const InputDecoration(
                               hintText: 'Sélectionner un fournisseur'),
                           items: suppliers
@@ -709,10 +711,10 @@ class _PurchaseLineTileState extends State<_PurchaseLineTile> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.border),
       ),
       child: Row(
@@ -727,7 +729,12 @@ class _PurchaseLineTileState extends State<_PurchaseLineTile> {
               controller: _quantiteController,
               keyboardType: TextInputType.number,
               textAlign: TextAlign.center,
-              decoration: const InputDecoration(labelText: 'Qté'),
+              decoration: const InputDecoration(
+                labelText: 'Qté',
+                isDense: true,
+                contentPadding:
+                    EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              ),
               onChanged: (_) => _update(),
             ),
           ),
@@ -738,22 +745,34 @@ class _PurchaseLineTileState extends State<_PurchaseLineTile> {
               controller: _prixController,
               keyboardType: TextInputType.number,
               textAlign: TextAlign.center,
-              decoration: const InputDecoration(labelText: 'Prix achat'),
+              decoration: const InputDecoration(
+                labelText: 'Prix achat',
+                isDense: true,
+                contentPadding:
+                    EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              ),
               onChanged: (_) => _update(),
             ),
           ),
           const SizedBox(width: 10),
           SizedBox(
-            width: 100,
-            child: Text(
-              CurrencyFormatter.format(widget.item.totalLigne),
-              style: AppTextStyles.bodyBold,
-              textAlign: TextAlign.right,
+            width: 110,
+            // Un gros montant rétrécit au lieu de passer sur 2 lignes.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                CurrencyFormatter.format(widget.item.totalLigne),
+                style: AppTextStyles.bodyBold,
+              ),
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.close_rounded, color: AppColors.danger),
+            icon: const Icon(Icons.close_rounded,
+                color: AppColors.danger, size: 20),
             onPressed: widget.onRemove,
+            tooltip: 'Retirer cet article',
+            visualDensity: VisualDensity.compact,
           ),
         ],
       ),

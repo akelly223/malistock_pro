@@ -94,7 +94,7 @@ class DocumentLinesEditor extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
 
         // ── Champ de recherche article (masqué en lecture seule) ───────
         if (!readOnly) ...[
@@ -107,13 +107,13 @@ class DocumentLinesEditor extends StatelessWidget {
             autofocus: true,
           ),
           if (articlesRecents.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             _ArticlesRecents(
               articles: articlesRecents,
               onSelected: _ajouterArticle,
             ),
           ],
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
         ],
 
         // ── Liste des lignes ───────────────────────────────────────────
@@ -122,8 +122,6 @@ class DocumentLinesEditor extends StatelessWidget {
         else
           Column(
             children: [
-              _EnteteTableau(),
-              const SizedBox(height: 8),
               for (var i = 0; i < lignes.length; i++)
                 DocumentLigneTile(
                   key: ValueKey('ligne-$i-${lignes[i].input.articleId}'),
@@ -137,47 +135,6 @@ class DocumentLinesEditor extends StatelessWidget {
             ],
           ),
       ],
-    );
-  }
-}
-
-class _EnteteTableau extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: Row(
-        children: const [
-          Expanded(flex: 4, child: _ColHeader('Article')),
-          SizedBox(width: 10),
-          SizedBox(width: 70, child: _ColHeader('Qté', right: true)),
-          SizedBox(width: 10),
-          SizedBox(width: 110, child: _ColHeader('Prix HT', right: true)),
-          SizedBox(width: 10),
-          SizedBox(width: 80, child: _ColHeader('Remise %', right: true)),
-          Spacer(),
-          SizedBox(width: 120, child: _ColHeader('Total HT', right: true)),
-        ],
-      ),
-    );
-  }
-}
-
-class _ColHeader extends StatelessWidget {
-  final String text;
-  final bool right;
-  const _ColHeader(this.text, {this.right = false});
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      textAlign: right ? TextAlign.right : TextAlign.left,
-      style: const TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        color: AppColors.textSecondary,
-      ),
     );
   }
 }
@@ -225,16 +182,25 @@ class _ArticlesRecents extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: articles.map((article) {
-        return ActionChip(
-          avatar: const Icon(Icons.history_rounded, size: 16),
-          label: Text(article.nom),
-          onPressed: () => onSelected(article),
-        );
-      }).toList(),
+    // Une seule rangée (les plus récents) : la place va aux articles de
+    // la vente. Les raccourcis qui ne tiennent pas sont masqués.
+    return SizedBox(
+      height: 32,
+      child: Wrap(
+        clipBehavior: Clip.hardEdge,
+        spacing: 6,
+        runSpacing: 32,
+        children: articles.map((article) {
+          return ActionChip(
+            avatar: const Icon(Icons.history_rounded, size: 14),
+            label: Text(article.nom, style: const TextStyle(fontSize: 12.5)),
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding: EdgeInsets.zero,
+            onPressed: () => onSelected(article),
+          );
+        }).toList(),
+      ),
     );
   }
 }

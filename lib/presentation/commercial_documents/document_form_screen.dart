@@ -352,7 +352,7 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 100),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -378,7 +378,7 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
               onReferenceChanged: notifier.setReferenceExterne,
               onConditionsChanged: notifier.setConditionsReglement,
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
             DocumentLinesEditor(
               lignes: formState.lignes,
               onSearchArticle: _chercherArticles,
@@ -398,7 +398,7 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
                           .valueOrNull ??
                       const [],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
             DocumentTotalsFooter(
               totalHtBrut: sousTotalHt,
               totalHt: formState.totalHt,
@@ -433,14 +433,21 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
         ),
       ),
       bottomNavigationBar: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: const BoxDecoration(
           color: AppColors.surface,
           border: Border(top: BorderSide(color: AppColors.border)),
         ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.end,
           children: [
+            // Total toujours visible, sans descendre en bas de page.
+            Expanded(
+              child: Text(
+                'Total : ${CurrencyFormatter.format(formState.totalTtc)}',
+                style: AppTextStyles.h3,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
             TextButton(
               onPressed: () {
                 if (context.canPop()) context.pop();

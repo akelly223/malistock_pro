@@ -120,15 +120,19 @@ class _ArticleAutocompleteFieldState
       if (!mounted || _scanEnCours || _controller.text.trim() != query) {
         return;
       }
-      setState(() => _suggestions = results);
-      // Avec la création rapide activée, on affiche la liste même sans
-      // résultat pour proposer "Créer l'article ...".
-      if (results.isNotEmpty || widget.onCreateArticle != null) {
-        _showOverlay();
-      } else {
-        _removeOverlay();
-      }
+      _afficherResultats(results);
     });
+  }
+
+  void _afficherResultats(List<ArticleEntity> results) {
+    setState(() => _suggestions = results);
+    // Avec la création rapide activée, on affiche la liste même sans
+    // résultat pour proposer "Créer l'article ...".
+    if (results.isNotEmpty || widget.onCreateArticle != null) {
+      _showOverlay();
+    } else {
+      _removeOverlay();
+    }
   }
 
   /// Sélection d'un article depuis la liste de suggestions.
@@ -183,14 +187,23 @@ class _ArticleAutocompleteFieldState
         return;
       }
 
-      // Recherche texte + Entrée : une seule suggestion → on la prend.
-      if (_suggestions.length == 1 && _overlayEntry != null) {
-        _selectArticle(_suggestions.first);
+      // Recherche texte + Entrée : on relance la recherche sur le texte
+      // exact du champ (les suggestions affichées peuvent dater d'une
+      // frappe précédente). Un seul article → on le prend, plusieurs →
+      // on affiche la liste.
+      final results = await widget.onSearch(saisie);
+      if (!mounted || _controller.text.trim() != saisie) return;
+      if (results.length == 1) {
+        _selectArticle(results.first);
         return;
       }
-      if (_suggestions.isEmpty) {
+      _currentQuery = saisie;
+      _afficherResultats(results);
+      if (results.isEmpty) {
         _signalerScan(false);
         _selectionnerTout();
+      } else {
+        _focusNode.requestFocus();
       }
     } finally {
       _scanEnCours = false;
@@ -236,6 +249,10 @@ class _ArticleAutocompleteFieldState
         _fieldKey.currentContext?.findRenderObject() as RenderBox?;
     if (renderBox == null) return;
     final size = renderBox.size;
+    // La liste profite de la place libre sous le champ.
+    final basDuChamp = renderBox.localToGlobal(Offset(0, size.height)).dy;
+    final hauteurMax = (MediaQuery.sizeOf(context).height - basDuChamp - 16)
+        .clamp(180.0, 480.0);
 
     _overlayEntry = OverlayEntry(
       builder: (overlayContext) {
@@ -256,53 +273,35 @@ class _ArticleAutocompleteFieldState
                 elevation: 4,
                 borderRadius: BorderRadius.circular(10),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 260),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    itemCount: _suggestions.length +
-                        (widget.onCreateArticle != null ? 1 : 0),
-                    separatorBuilder: (_, __) => const Divider(
-                        height: 1, color: AppColors.border),
-                    itemBuilder: (context, index) {
-                      if (index >= _suggestions.length) {
-                        return _CreerArticleTile(
-                          texteSaisi: _currentQuery,
-                          aDesSuggestions: _suggestions.isNotEmpty,
-                          onTap: _creerArticle,
-                        );
-                      }
-                      final article = _suggestions[index];
-                      return Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () => _selectArticle(article),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 10),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  article.nom,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 14.5),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${article.code} · Stock: ${article.stockTotal.toStringAsFixed(0)}',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ],
+                  constraints: BoxConstraints(maxHeight: hauteurMax),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_suggestions.isNotEmpty)
+                        Flexible(
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            itemCount: _suggestions.length,
+                            separatorBuilder: (_, __) => const Divider(
+                                height: 1, color: AppColors.border),
+                            itemBuilder: (context, index) => _SuggestionTile(
+                              article: _suggestions[index],
+                              onTap: () => _selectArticle(_suggestions[index]),
                             ),
                           ),
                         ),
-                      );
-                    },
+                      // Toujours visible, même sous une longue liste.
+                      if (widget.onCreateArticle != null) ...[
+                        if (_suggestions.isNotEmpty)
+                          const Divider(height: 1, color: AppColors.border),
+                        _CreerArticleTile(
+                          texteSaisi: _currentQuery,
+                          aDesSuggestions: _suggestions.isNotEmpty,
+                          onTap: _creerArticle,
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
@@ -343,36 +342,75 @@ class _ArticleAutocompleteFieldState
       onTapOutside: (_) => _removeOverlay(),
       child: CompositedTransformTarget(
         link: _layerLink,
-        child: Column(
+        child: TextField(
           key: _fieldKey,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(widget.label,
-                style:
-                    const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-            const SizedBox(height: 6),
-            TextField(
-              controller: _controller,
-              focusNode: _focusNode,
-              autofocus: widget.autofocus,
-              onChanged: _onChanged,
-              onSubmitted: _onSubmitted,
-              style: const TextStyle(fontSize: 16),
-              decoration: InputDecoration(
-                hintText: 'Rechercher ou scanner (nom, code, ISBN)...',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: Tooltip(
-                  message: 'Scannez un code-barres / ISBN avec la douchette',
-                  child: Icon(
-                    Icons.qr_code_scanner_rounded,
-                    color: _couleurRetourScan ?? AppColors.textSecondary,
-                  ),
-                ),
-                enabledBorder: _bordureRetourScan,
-                focusedBorder: _bordureRetourScan,
+          controller: _controller,
+          focusNode: _focusNode,
+          autofocus: widget.autofocus,
+          onChanged: _onChanged,
+          onSubmitted: _onSubmitted,
+          style: const TextStyle(fontSize: 15),
+          decoration: InputDecoration(
+            labelText: widget.label,
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            hintText: 'Rechercher ou scanner (nom, code, ISBN)...',
+            isDense: true,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            prefixIcon: const Icon(Icons.search, size: 20),
+            prefixIconConstraints:
+                const BoxConstraints(minWidth: 40, minHeight: 36),
+            suffixIconConstraints:
+                const BoxConstraints(minWidth: 40, minHeight: 36),
+            suffixIcon: Tooltip(
+              message: 'Scannez un code-barres / ISBN avec la douchette',
+              child: Icon(
+                Icons.qr_code_scanner_rounded,
+                size: 20,
+                color: _couleurRetourScan ?? AppColors.textSecondary,
               ),
             ),
-          ],
+            enabledBorder: _bordureRetourScan,
+            focusedBorder: _bordureRetourScan,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Article proposé, sur une seule ligne pour en voir un maximum.
+class _SuggestionTile extends StatelessWidget {
+  final ArticleEntity article;
+  final VoidCallback onTap;
+
+  const _SuggestionTile({required this.article, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  article.nom,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w600, fontSize: 14),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                '${article.code} · Stock: ${article.stockTotal.toStringAsFixed(0)}',
+                style: const TextStyle(
+                    fontSize: 12.5, color: AppColors.textSecondary),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -404,7 +442,7 @@ class _CreerArticleTile extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
             children: [
               const Icon(Icons.add_circle_outline,

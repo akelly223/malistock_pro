@@ -161,6 +161,8 @@ void main() {
     expect(await poste.read(hasAdminProvider.future), isTrue);
     expect(await poste.read(articlesListProvider.future), hasLength(1));
     await poste.read(filteredArticlesProvider.future);
+    expect(await poste.read(articleSuggestionsProvider('RÎZ').future),
+        hasLength(1));
     await poste.read(articlesRecentsProvider(awa).future);
     await poste.read(categoriesListProvider.future);
     await poste.read(stockAlertsProvider.future);
