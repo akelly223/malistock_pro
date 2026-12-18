@@ -98,6 +98,80 @@ class _DocumentLigneTileState extends State<DocumentLigneTile> {
     ));
   }
 
+  List<Widget> _article() => [
+        Container(
+          constraints: const BoxConstraints(maxWidth: 110),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: AppColors.primaryLight,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            _input.articleCode,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.primary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          // Désignation libre : seul le libellé imprimé change,
+          // l'article (et donc le stock débité) reste le même.
+          child: DesignationEditable(
+            nom: _input.articleNom,
+            style: AppTextStyles.bodyBold,
+            onChanged: widget.readOnly
+                ? null
+                : (nom) => widget.onChanged(_input.copyWith(articleNom: nom)),
+          ),
+        ),
+      ];
+
+  List<Widget> _champs() => [
+        _ChampNumerique(
+          label: 'Qté',
+          controller: _qteCtrl,
+          width: 70,
+          onChanged: (_) => _emit(),
+        ),
+        const SizedBox(width: 8),
+        _ChampNumerique(
+          label: 'Prix HT',
+          controller: _prixCtrl,
+          width: 100,
+          onChanged: (_) => _emit(),
+        ),
+        const SizedBox(width: 8),
+        _ChampNumerique(
+          label: 'Remise %',
+          controller: _remiseCtrl,
+          width: 80,
+          onChanged: (_) => _emit(),
+        ),
+        const SizedBox(width: 8),
+      ];
+
+  Widget _total(double totalHt) => Text(
+        CurrencyFormatter.format(totalHt),
+        style: AppTextStyles.bodyBold,
+        textAlign: TextAlign.right,
+      );
+
+  Widget _boutonRetirer() => IconButton(
+        icon: const Icon(Icons.close_rounded,
+            color: AppColors.danger, size: 20),
+        onPressed: widget.onRemove,
+        tooltip: 'Retirer cette ligne',
+        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+        style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+        padding: EdgeInsets.zero,
+      );
+
   @override
   Widget build(BuildContext context) {
     final totaux = widget.item.totaux;
@@ -108,102 +182,44 @@ class _DocumentLigneTileState extends State<DocumentLigneTile> {
     final venteAPerte = cout != null && cout > 0 && prixNet < cout;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(14),
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(
             color: venteAPerte ? Colors.orange : AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── En-tête : article + bouton suppression ────────────────────
-          Row(
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  _input.articleCode,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
+          // Tout sur une rangée pour voir un maximum d'articles ; deux
+          // rangées seulement si la fenêtre est étroite.
+          LayoutBuilder(
+            builder: (context, contraintes) => contraintes.maxWidth >= 700
+                ? Row(
+                    children: [
+                      ..._article(),
+                      const SizedBox(width: 10),
+                      ..._champs(),
+                      SizedBox(width: 130, child: _total(totaux.totalHt)),
+                      const SizedBox(width: 4),
+                      _boutonRetirer(),
+                    ],
+                  )
+                : Column(
+                    children: [
+                      Row(children: [..._article(), _boutonRetirer()]),
+                      const SizedBox(height: 8),
+                      Row(children: [
+                        ..._champs(),
+                        Expanded(child: _total(totaux.totalHt)),
+                      ]),
+                    ],
                   ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                // Désignation libre : seul le libellé imprimé change,
-                // l'article (et donc le stock débité) reste le même.
-                child: DesignationEditable(
-                  nom: _input.articleNom,
-                  style: AppTextStyles.bodyBold,
-                  onChanged: widget.readOnly
-                      ? null
-                      : (nom) =>
-                          widget.onChanged(_input.copyWith(articleNom: nom)),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close_rounded,
-                    color: AppColors.danger, size: 20),
-                onPressed: widget.onRemove,
-                tooltip: 'Retirer cette ligne',
-                constraints:
-                    const BoxConstraints(minWidth: 32, minHeight: 32),
-                padding: EdgeInsets.zero,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          // ── Corps : Qté / Prix HT / Remise / Total HT ────────────────
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              // Quantité
-              _ChampNumerique(
-                label: 'Qté',
-                controller: _qteCtrl,
-                width: 70,
-                onChanged: (_) => _emit(),
-              ),
-              const SizedBox(width: 10),
-
-              // Prix unitaire HT
-              _ChampNumerique(
-                label: 'Prix HT',
-                controller: _prixCtrl,
-                width: 110,
-                onChanged: (_) => _emit(),
-              ),
-              const SizedBox(width: 10),
-
-              // Remise %
-              _ChampNumerique(
-                label: 'Remise %',
-                controller: _remiseCtrl,
-                width: 80,
-                onChanged: (_) => _emit(),
-              ),
-              const Spacer(),
-
-              // Total HT
-              Text(
-                CurrencyFormatter.format(totaux.totalHt),
-                style: AppTextStyles.bodyBold,
-              ),
-            ],
           ),
           if (venteAPerte) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             Row(
               children: [
                 const Icon(Icons.warning_amber_rounded,
@@ -254,6 +270,7 @@ class _ChampNumerique extends StatelessWidget {
         style: const TextStyle(fontSize: 14),
         decoration: InputDecoration(
           labelText: label,
+          floatingLabelBehavior: FloatingLabelBehavior.always,
           isDense: true,
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 8, vertical: 10),

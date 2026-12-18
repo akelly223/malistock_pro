@@ -22,6 +22,30 @@ import '../../domain/entities/user.dart';
 class Permissions {
   Permissions._();
 
+  /// Vrai quand CE PC est un poste vendeur relié au PC admin (voir
+  /// `posteVendeurProvider`). Les mêmes limites sont imposées par le PC
+  /// admin (`GardePosteVendeur`) : ici, on évite seulement de proposer ce
+  /// qui serait refusé.
+  static bool posteVendeur = false;
+
+  /// Page d'arrivée après connexion. Le tableau de bord calcule les
+  /// bénéfices : un poste vendeur ouvre directement les ventes.
+  static String get accueil => posteVendeur ? '/ventes' : '/dashboard';
+
+  static const List<String> _routesAutoriseesPosteVendeur = [
+    '/ventes',
+    '/caisse',
+    '/proformas',
+    '/articles',
+    '/clients',
+    '/debts',
+    '/receipts',
+    '/invoices',
+    '/quotes',
+    '/factures-v2',
+    '/about',
+  ];
+
   /// Préfixes de route accessibles à un employé. Toute route dont le
   /// chemin ne commence par aucun de ces préfixes est réservée admin.
   static const List<String> _routesAutoriseesEmploye = [
@@ -32,6 +56,7 @@ class Permissions {
     '/quotes',
     '/factures-v2',
     '/ventes',
+    '/caisse',
     '/about',
     '/licence',
   ];
@@ -54,6 +79,13 @@ class Permissions {
         .any((p) => chemin.startsWith(p));
     if (estSousRouteInterdite) return false;
 
+    if (posteVendeur) {
+      if (chemin.startsWith('/clients/') && estPageDeSaisie(chemin)) {
+        return false;
+      }
+      return _routesAutoriseesPosteVendeur.any(chemin.startsWith);
+    }
+
     return _routesAutoriseesEmploye.any((prefixe) => chemin.startsWith(prefixe));
   }
 
@@ -75,6 +107,17 @@ class Permissions {
 
   static bool peutGererParametresEntreprise(UserEntity? user) =>
       user?.estAdmin ?? false;
+
+  /// Créer ou modifier une fiche client : jamais depuis un poste vendeur.
+  static bool peutGererClients(UserEntity? user) => !posteVendeur;
+
+  /// Un vendeur ne voit que sa propre caisse.
+  static bool peutVoirToutesLesCaisses(UserEntity? user) =>
+      user?.estAdmin ?? false;
+
+  /// Annuler, transformer ou comptabiliser une vente remet du stock ou
+  /// fige les comptes : pas depuis un poste vendeur.
+  static bool peutAnnulerOuTransformer(UserEntity? user) => !posteVendeur;
 
   static bool peutModifierPrixArticle(UserEntity? user) =>
       user?.estAdmin ?? false;

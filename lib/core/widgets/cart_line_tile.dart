@@ -157,10 +157,10 @@ class _CartLineTileState extends State<CartLineTile> {
     final venteAPerte = cout != null && cout > 0 && prixNet < cout;
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: stockInsuffisant ? AppColors.dangerLight : AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: stockInsuffisant ? AppColors.danger : AppColors.border,
           width: stockInsuffisant ? 1.5 : 1,
@@ -271,7 +271,12 @@ class _CartLineTileState extends State<CartLineTile> {
                   focusNode: _prixFocusNode,
                   keyboardType: TextInputType.number,
                   textAlign: TextAlign.center,
-                  decoration: const InputDecoration(labelText: 'Prix unitaire'),
+                  decoration: const InputDecoration(
+                    labelText: 'Prix unitaire',
+                    isDense: true,
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  ),
                   onChanged: _onChampPrixModifie,
                 ),
               ),
@@ -283,22 +288,34 @@ class _CartLineTileState extends State<CartLineTile> {
                   focusNode: _remiseFocusNode,
                   keyboardType: TextInputType.number,
                   textAlign: TextAlign.center,
-                  decoration: const InputDecoration(labelText: 'Remise'),
+                  decoration: const InputDecoration(
+                    labelText: 'Remise',
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
+                    isDense: true,
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  ),
                   onChanged: _onChampRemiseModifie,
                 ),
               ),
               const SizedBox(width: 10),
               SizedBox(
-                width: 100,
-                child: Text(
-                  CurrencyFormatter.format(widget.item.totalLigne),
-                  style: AppTextStyles.bodyBold,
-                  textAlign: TextAlign.right,
+                width: 110,
+                // Un gros montant rétrécit au lieu de passer sur 2 lignes.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    CurrencyFormatter.format(widget.item.totalLigne),
+                    style: AppTextStyles.bodyBold,
+                  ),
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.close_rounded, color: AppColors.danger),
+                icon: const Icon(Icons.close_rounded,
+                    color: AppColors.danger, size: 20),
                 onPressed: widget.onRemove,
+                visualDensity: VisualDensity.compact,
                 tooltip: 'Retirer cet article',
               ),
             ],

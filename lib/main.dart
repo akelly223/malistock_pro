@@ -4,10 +4,12 @@ import 'package:window_manager/window_manager.dart';
 import 'app/app.dart';
 import 'app/providers/launch_file_provider.dart';
 import 'app/providers/licence_provider.dart';
+import 'app/providers/poste_vendeur_provider.dart';
 import 'core/container/temp_workspace_service.dart';
 import 'core/licence/licence_config.dart';
 import 'core/licence/licence_service.dart';
 import 'core/licence/licence_write_guard.dart';
+import 'core/reseau/config_reseau.dart';
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,11 +45,15 @@ void main(List<String> args) async {
   }
   LicenceWriteGuard.lectureSeule = etatLicence.lectureSeule;
 
+  // Ce PC est-il un poste vendeur relié au PC admin ?
+  final configPoste = await ConfigReseau.lirePoste();
+
   runApp(
     ProviderScope(
       overrides: [
         licenceServiceProvider.overrideWithValue(serviceLicence),
         etatLicenceInitialProvider.overrideWithValue(etatLicence),
+        configPosteInitialeProvider.overrideWithValue(configPoste),
         if (cheminLancement != null)
           launchFileProvider.overrideWithValue(cheminLancement),
       ],

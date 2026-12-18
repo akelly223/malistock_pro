@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../data/local/daos/draft_dao.dart';
+import '../../data/local/database.dart' show Draft;
 import '../../domain/entities/cart_item_input.dart';
 import '../../domain/entities/purchase_cart_item_input.dart';
 import '../../domain/entities/remise_globale.dart';
@@ -170,7 +171,19 @@ class DraftInfo {
 class DraftService {
   final DraftDao _dao;
 
-  DraftService(this._dao);
+  /// Un brouillon par type de document ET par poste vendeur : sans ce
+  /// préfixe, deux vendeurs écraseraient mutuellement leur saisie.
+  final String _prefixe;
+
+  static const _marquePoste = 'poste:';
+
+  DraftService(this._dao, {String? idPoste})
+      : _prefixe = idPoste == null ? '' : '$_marquePoste$idPoste:';
+
+  Future<void> _sauver(String type, String donnees) =>
+      _dao.saveDraft('$_prefixe$type', donnees);
+  Future<Draft?> _lire(String type) => _dao.getDraft('$_prefixe$type');
+  Future<void> _supprimer(String type) => _dao.deleteDraft('$_prefixe$type');
 
   // ── Helpers JSON ────────────────────────────────────────────────────────
 
@@ -246,7 +259,7 @@ class DraftService {
     required RemiseGlobale remise,
   }) async {
     if (panier.isEmpty) return;
-    await _dao.saveDraft(
+    await _sauver(
       DraftType.vente,
       jsonEncode({
         'panier': panier.map(_cartItemToJson).toList(),
@@ -258,7 +271,7 @@ class DraftService {
   }
 
   Future<VenteDraft?> chargerVente() async {
-    final draft = await _dao.getDraft(DraftType.vente);
+    final draft = await _lire(DraftType.vente);
     if (draft == null) return null;
     try {
       final m = jsonDecode(draft.donnees) as Map<String, dynamic>;
@@ -272,12 +285,12 @@ class DraftService {
         dateSauvegarde: draft.dateSauvegarde,
       );
     } catch (_) {
-      await _dao.deleteDraft(DraftType.vente);
+      await _supprimer(DraftType.vente);
       return null;
     }
   }
 
-  Future<void> supprimerVente() => _dao.deleteDraft(DraftType.vente);
+  Future<void> supprimerVente() => _supprimer(DraftType.vente);
 
   // ── Achat ──────────────────────────────────────────────────────────────
 
@@ -288,7 +301,7 @@ class DraftService {
     required RemiseGlobale remise,
   }) async {
     if (panier.isEmpty) return;
-    await _dao.saveDraft(
+    await _sauver(
       DraftType.achat,
       jsonEncode({
         'panier': panier.map(_purchaseItemToJson).toList(),
@@ -300,7 +313,7 @@ class DraftService {
   }
 
   Future<AchatDraft?> chargerAchat() async {
-    final draft = await _dao.getDraft(DraftType.achat);
+    final draft = await _lire(DraftType.achat);
     if (draft == null) return null;
     try {
       final m = jsonDecode(draft.donnees) as Map<String, dynamic>;
@@ -314,12 +327,12 @@ class DraftService {
         dateSauvegarde: draft.dateSauvegarde,
       );
     } catch (_) {
-      await _dao.deleteDraft(DraftType.achat);
+      await _supprimer(DraftType.achat);
       return null;
     }
   }
 
-  Future<void> supprimerAchat() => _dao.deleteDraft(DraftType.achat);
+  Future<void> supprimerAchat() => _supprimer(DraftType.achat);
 
   // ── Devis ──────────────────────────────────────────────────────────────
 
@@ -330,7 +343,7 @@ class DraftService {
     required RemiseGlobale remise,
   }) async {
     if (panier.isEmpty) return;
-    await _dao.saveDraft(
+    await _sauver(
       DraftType.devis,
       jsonEncode({
         'panier': panier.map(_cartItemToJson).toList(),
@@ -342,7 +355,7 @@ class DraftService {
   }
 
   Future<DevisDraft?> chargerDevis() async {
-    final draft = await _dao.getDraft(DraftType.devis);
+    final draft = await _lire(DraftType.devis);
     if (draft == null) return null;
     try {
       final m = jsonDecode(draft.donnees) as Map<String, dynamic>;
@@ -356,12 +369,12 @@ class DraftService {
         dateSauvegarde: draft.dateSauvegarde,
       );
     } catch (_) {
-      await _dao.deleteDraft(DraftType.devis);
+      await _supprimer(DraftType.devis);
       return null;
     }
   }
 
-  Future<void> supprimerDevis() => _dao.deleteDraft(DraftType.devis);
+  Future<void> supprimerDevis() => _supprimer(DraftType.devis);
 
   // ── Documents V2 ────────────────────────────────────────────────────────
 
@@ -380,7 +393,7 @@ class DraftService {
     required List<DocumentLigneInput> lignes,
   }) async {
     if (lignes.isEmpty) return;
-    await _dao.saveDraft(
+    await _sauver(
       draftType,
       jsonEncode({
         'clientId': clientId,
@@ -399,7 +412,7 @@ class DraftService {
   }
 
   Future<DocumentDraft?> chargerDocument(String draftType) async {
-    final draft = await _dao.getDraft(draftType);
+    final draft = await _lire(draftType);
     if (draft == null) return null;
     try {
       final m = jsonDecode(draft.donnees) as Map<String, dynamic>;
@@ -423,28 +436,35 @@ class DraftService {
         dateSauvegarde: draft.dateSauvegarde,
       );
     } catch (_) {
-      await _dao.deleteDraft(draftType);
+      await _supprimer(draftType);
       return null;
     }
   }
 
   Future<void> supprimerDocument(String draftType) =>
-      _dao.deleteDraft(draftType);
+      _supprimer(draftType);
 
   // ── Global ──────────────────────────────────────────────────────────────
 
   Future<List<DraftInfo>> listerBrouillons() async {
     final all = await _dao.getAllDrafts();
     return all
+        .where((d) => _prefixe.isEmpty
+            ? !d.type.startsWith(_marquePoste)
+            : d.type.startsWith(_prefixe))
         .map((d) => DraftInfo(
-              type: d.type,
+              type: d.type.substring(_prefixe.length),
               dateSauvegarde: d.dateSauvegarde,
               donnees: d.donnees,
             ))
         .toList();
   }
 
-  Future<void> supprimerBrouillon(String type) => _dao.deleteDraft(type);
+  Future<void> supprimerBrouillon(String type) => _supprimer(type);
 
-  Future<void> supprimerTous() => _dao.deleteAllDrafts();
+  Future<void> supprimerTous() async {
+    for (final b in await listerBrouillons()) {
+      await _supprimer(b.type);
+    }
+  }
 }

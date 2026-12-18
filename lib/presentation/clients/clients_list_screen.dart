@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/providers/session_provider.dart';
 import '../../app/theme/app_colors.dart';
+import '../../core/permissions/permissions.dart';
 import '../../app/theme/app_text_styles.dart';
 import '../../core/services/catalog_export_service.dart';
 import '../../core/widgets/app_button.dart';
@@ -69,14 +71,15 @@ class _ClientsListScreenState extends ConsumerState<ClientsListScreen> {
                   : () => _exporterCsv(clientsAsync.value!),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: AppButton(
-              label: 'Nouveau client',
-              icon: Icons.person_add_alt_rounded,
-              onPressed: () => context.push('/clients/new'),
+          if (Permissions.peutGererClients(ref.watch(sessionProvider)))
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: AppButton(
+                label: 'Nouveau client',
+                icon: Icons.person_add_alt_rounded,
+                onPressed: () => context.push('/clients/new'),
+              ),
             ),
-          ),
         ],
       ),
       body: Padding(

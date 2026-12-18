@@ -56,7 +56,7 @@ class DocumentHeaderForm extends ConsumerWidget {
     final storesAsync = ref.watch(storesListProvider);
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
@@ -65,10 +65,7 @@ class DocumentHeaderForm extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Informations', style: AppTextStyles.h3),
-          const SizedBox(height: 16),
-
-          // ── Ligne 1 : Client + Magasin ────────────────────────────────
+          // ── Client + Magasin + Date ───────────────────────────────────
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -82,7 +79,7 @@ class DocumentHeaderForm extends ConsumerWidget {
                 ),
               ),
               if (showStore) ...[
-                const SizedBox(width: 16),
+                const SizedBox(width: 12),
                 Expanded(
                   flex: 2,
                   child: _StoreDropdown(
@@ -93,15 +90,16 @@ class DocumentHeaderForm extends ConsumerWidget {
                   ),
                 ),
               ],
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: _DateField(
+                  date: dateDocument,
+                  readOnly: readOnly,
+                  onChanged: onDateChanged,
+                ),
+              ),
             ],
-          ),
-          const SizedBox(height: 14),
-
-          // ── Ligne 2 : Date ────────────────────────────────────────────
-          _DateField(
-            date: dateDocument,
-            readOnly: readOnly,
-            onChanged: onDateChanged,
           ),
 
           // ── Référence externe ─────────────────────────────────────────
@@ -157,7 +155,10 @@ class _ClientDropdown extends StatelessWidget {
         isExpanded: true,
         decoration: const InputDecoration(
           labelText: 'Client',
-          prefixIcon: Icon(Icons.person_outline),
+          prefixIcon: Icon(Icons.person_outline, size: 20),
+          prefixIconConstraints: BoxConstraints(minWidth: 40, minHeight: 36),
+          isDense: true,
+          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         ),
         items: [
           const DropdownMenuItem<int?>(
@@ -202,7 +203,10 @@ class _StoreDropdown extends StatelessWidget {
         isExpanded: true,
         decoration: const InputDecoration(
           labelText: 'Magasin',
-          prefixIcon: Icon(Icons.store_outlined),
+          prefixIcon: Icon(Icons.store_outlined, size: 20),
+          prefixIconConstraints: BoxConstraints(minWidth: 40, minHeight: 36),
+          isDense: true,
+          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         ),
         items: stores
             .map((s) => DropdownMenuItem(value: s.id, child: Text(s.nom)))
@@ -241,10 +245,12 @@ class _DateField extends StatelessWidget {
       onTap: readOnly ? null : () => _pick(context),
       borderRadius: BorderRadius.circular(8),
       child: InputDecorator(
-        decoration: InputDecoration(
+        decoration: const InputDecoration(
           labelText: 'Date du document',
-          prefixIcon: const Icon(Icons.calendar_today_outlined),
-          suffixIcon: readOnly ? null : const Icon(Icons.edit_calendar_outlined),
+          prefixIcon: Icon(Icons.calendar_today_outlined, size: 18),
+          prefixIconConstraints: BoxConstraints(minWidth: 40, minHeight: 36),
+          isDense: true,
+          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         ),
         child: Text(DateFormatter.formatDate(date), style: AppTextStyles.body),
       ),

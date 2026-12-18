@@ -1,7 +1,7 @@
 name: malistock_pro
 description: "Logiciel de gestion commerciale desktop pour commerçants - Mali"
 publish_to: 'none'
-version: 3.9.0+10
+version: 4.0.1+12
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -20,7 +20,10 @@ dependencies:
   go_router: ^14.2.0
 
   # Base de données locale
-  drift: ^2.22.1
+  # Version figée : le protocole réseau entre postes peut changer d'une
+  # version de Drift à l'autre (voir lib/core/reseau).
+  drift: 2.28.2
+  stream_channel: ^2.1.4
   path_provider: ^2.1.5
   path: ^1.9.0
 

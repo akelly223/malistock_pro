@@ -1136,6 +1136,9 @@ class Article extends DataClass implements Insertable<Article> {
   final String code;
   final String nom;
   final int? categorieId;
+
+  /// Coût de revient = coût moyen unitaire pondéré (CMUP, comme Sage) :
+  /// recalculé à chaque entrée en stock par achat, voir `CmupCalculator`.
   final double prixAchat;
   final double prixVente;
 
@@ -13928,6 +13931,933 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
   }
 }
 
+class $CaisseSessionsTable extends CaisseSessions
+    with TableInfo<$CaisseSessionsTable, CaisseSession> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CaisseSessionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+      'id', aliasedName, false,
+      hasAutoIncrement: true,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('PRIMARY KEY AUTOINCREMENT'));
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<int> userId = GeneratedColumn<int>(
+      'user_id', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: true,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('REFERENCES users (id)'));
+  static const VerificationMeta _userNomMeta =
+      const VerificationMeta('userNom');
+  @override
+  late final GeneratedColumn<String> userNom = GeneratedColumn<String>(
+      'user_nom', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _fondInitialMeta =
+      const VerificationMeta('fondInitial');
+  @override
+  late final GeneratedColumn<double> fondInitial = GeneratedColumn<double>(
+      'fond_initial', aliasedName, false,
+      type: DriftSqlType.double,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _dateOuvertureMeta =
+      const VerificationMeta('dateOuverture');
+  @override
+  late final GeneratedColumn<DateTime> dateOuverture =
+      GeneratedColumn<DateTime>('date_ouverture', aliasedName, false,
+          type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  static const VerificationMeta _dateClotureMeta =
+      const VerificationMeta('dateCloture');
+  @override
+  late final GeneratedColumn<DateTime> dateCloture = GeneratedColumn<DateTime>(
+      'date_cloture', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _especesAttenduesMeta =
+      const VerificationMeta('especesAttendues');
+  @override
+  late final GeneratedColumn<double> especesAttendues = GeneratedColumn<double>(
+      'especes_attendues', aliasedName, true,
+      type: DriftSqlType.double, requiredDuringInsert: false);
+  static const VerificationMeta _especesCompteesMeta =
+      const VerificationMeta('especesComptees');
+  @override
+  late final GeneratedColumn<double> especesComptees = GeneratedColumn<double>(
+      'especes_comptees', aliasedName, true,
+      type: DriftSqlType.double, requiredDuringInsert: false);
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+      'note', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        userId,
+        userNom,
+        fondInitial,
+        dateOuverture,
+        dateCloture,
+        especesAttendues,
+        especesComptees,
+        note
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'caisse_sessions';
+  @override
+  VerificationContext validateIntegrity(Insertable<CaisseSession> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(_userIdMeta,
+          userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta));
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('user_nom')) {
+      context.handle(_userNomMeta,
+          userNom.isAcceptableOrUnknown(data['user_nom']!, _userNomMeta));
+    } else if (isInserting) {
+      context.missing(_userNomMeta);
+    }
+    if (data.containsKey('fond_initial')) {
+      context.handle(
+          _fondInitialMeta,
+          fondInitial.isAcceptableOrUnknown(
+              data['fond_initial']!, _fondInitialMeta));
+    }
+    if (data.containsKey('date_ouverture')) {
+      context.handle(
+          _dateOuvertureMeta,
+          dateOuverture.isAcceptableOrUnknown(
+              data['date_ouverture']!, _dateOuvertureMeta));
+    } else if (isInserting) {
+      context.missing(_dateOuvertureMeta);
+    }
+    if (data.containsKey('date_cloture')) {
+      context.handle(
+          _dateClotureMeta,
+          dateCloture.isAcceptableOrUnknown(
+              data['date_cloture']!, _dateClotureMeta));
+    }
+    if (data.containsKey('especes_attendues')) {
+      context.handle(
+          _especesAttenduesMeta,
+          especesAttendues.isAcceptableOrUnknown(
+              data['especes_attendues']!, _especesAttenduesMeta));
+    }
+    if (data.containsKey('especes_comptees')) {
+      context.handle(
+          _especesCompteesMeta,
+          especesComptees.isAcceptableOrUnknown(
+              data['especes_comptees']!, _especesCompteesMeta));
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+          _noteMeta, note.isAcceptableOrUnknown(data['note']!, _noteMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CaisseSession map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CaisseSession(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}id'])!,
+      userId: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}user_id'])!,
+      userNom: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}user_nom'])!,
+      fondInitial: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}fond_initial'])!,
+      dateOuverture: attachedDatabase.typeMapping.read(
+          DriftSqlType.dateTime, data['${effectivePrefix}date_ouverture'])!,
+      dateCloture: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}date_cloture']),
+      especesAttendues: attachedDatabase.typeMapping.read(
+          DriftSqlType.double, data['${effectivePrefix}especes_attendues']),
+      especesComptees: attachedDatabase.typeMapping.read(
+          DriftSqlType.double, data['${effectivePrefix}especes_comptees']),
+      note: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}note']),
+    );
+  }
+
+  @override
+  $CaisseSessionsTable createAlias(String alias) {
+    return $CaisseSessionsTable(attachedDatabase, alias);
+  }
+}
+
+class CaisseSession extends DataClass implements Insertable<CaisseSession> {
+  final int id;
+  final int userId;
+
+  /// Figé : reste lisible même si le compte est renommé.
+  final String userNom;
+  final double fondInitial;
+  final DateTime dateOuverture;
+
+  /// Null tant que la caisse est ouverte.
+  final DateTime? dateCloture;
+
+  /// Espèces qui devaient se trouver dans la caisse à la clôture.
+  final double? especesAttendues;
+
+  /// Espèces réellement comptées.
+  final double? especesComptees;
+  final String? note;
+  const CaisseSession(
+      {required this.id,
+      required this.userId,
+      required this.userNom,
+      required this.fondInitial,
+      required this.dateOuverture,
+      this.dateCloture,
+      this.especesAttendues,
+      this.especesComptees,
+      this.note});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['user_id'] = Variable<int>(userId);
+    map['user_nom'] = Variable<String>(userNom);
+    map['fond_initial'] = Variable<double>(fondInitial);
+    map['date_ouverture'] = Variable<DateTime>(dateOuverture);
+    if (!nullToAbsent || dateCloture != null) {
+      map['date_cloture'] = Variable<DateTime>(dateCloture);
+    }
+    if (!nullToAbsent || especesAttendues != null) {
+      map['especes_attendues'] = Variable<double>(especesAttendues);
+    }
+    if (!nullToAbsent || especesComptees != null) {
+      map['especes_comptees'] = Variable<double>(especesComptees);
+    }
+    if (!nullToAbsent || note != null) {
+      map['note'] = Variable<String>(note);
+    }
+    return map;
+  }
+
+  CaisseSessionsCompanion toCompanion(bool nullToAbsent) {
+    return CaisseSessionsCompanion(
+      id: Value(id),
+      userId: Value(userId),
+      userNom: Value(userNom),
+      fondInitial: Value(fondInitial),
+      dateOuverture: Value(dateOuverture),
+      dateCloture: dateCloture == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dateCloture),
+      especesAttendues: especesAttendues == null && nullToAbsent
+          ? const Value.absent()
+          : Value(especesAttendues),
+      especesComptees: especesComptees == null && nullToAbsent
+          ? const Value.absent()
+          : Value(especesComptees),
+      note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+    );
+  }
+
+  factory CaisseSession.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CaisseSession(
+      id: serializer.fromJson<int>(json['id']),
+      userId: serializer.fromJson<int>(json['userId']),
+      userNom: serializer.fromJson<String>(json['userNom']),
+      fondInitial: serializer.fromJson<double>(json['fondInitial']),
+      dateOuverture: serializer.fromJson<DateTime>(json['dateOuverture']),
+      dateCloture: serializer.fromJson<DateTime?>(json['dateCloture']),
+      especesAttendues: serializer.fromJson<double?>(json['especesAttendues']),
+      especesComptees: serializer.fromJson<double?>(json['especesComptees']),
+      note: serializer.fromJson<String?>(json['note']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'userId': serializer.toJson<int>(userId),
+      'userNom': serializer.toJson<String>(userNom),
+      'fondInitial': serializer.toJson<double>(fondInitial),
+      'dateOuverture': serializer.toJson<DateTime>(dateOuverture),
+      'dateCloture': serializer.toJson<DateTime?>(dateCloture),
+      'especesAttendues': serializer.toJson<double?>(especesAttendues),
+      'especesComptees': serializer.toJson<double?>(especesComptees),
+      'note': serializer.toJson<String?>(note),
+    };
+  }
+
+  CaisseSession copyWith(
+          {int? id,
+          int? userId,
+          String? userNom,
+          double? fondInitial,
+          DateTime? dateOuverture,
+          Value<DateTime?> dateCloture = const Value.absent(),
+          Value<double?> especesAttendues = const Value.absent(),
+          Value<double?> especesComptees = const Value.absent(),
+          Value<String?> note = const Value.absent()}) =>
+      CaisseSession(
+        id: id ?? this.id,
+        userId: userId ?? this.userId,
+        userNom: userNom ?? this.userNom,
+        fondInitial: fondInitial ?? this.fondInitial,
+        dateOuverture: dateOuverture ?? this.dateOuverture,
+        dateCloture: dateCloture.present ? dateCloture.value : this.dateCloture,
+        especesAttendues: especesAttendues.present
+            ? especesAttendues.value
+            : this.especesAttendues,
+        especesComptees: especesComptees.present
+            ? especesComptees.value
+            : this.especesComptees,
+        note: note.present ? note.value : this.note,
+      );
+  CaisseSession copyWithCompanion(CaisseSessionsCompanion data) {
+    return CaisseSession(
+      id: data.id.present ? data.id.value : this.id,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      userNom: data.userNom.present ? data.userNom.value : this.userNom,
+      fondInitial:
+          data.fondInitial.present ? data.fondInitial.value : this.fondInitial,
+      dateOuverture: data.dateOuverture.present
+          ? data.dateOuverture.value
+          : this.dateOuverture,
+      dateCloture:
+          data.dateCloture.present ? data.dateCloture.value : this.dateCloture,
+      especesAttendues: data.especesAttendues.present
+          ? data.especesAttendues.value
+          : this.especesAttendues,
+      especesComptees: data.especesComptees.present
+          ? data.especesComptees.value
+          : this.especesComptees,
+      note: data.note.present ? data.note.value : this.note,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CaisseSession(')
+          ..write('id: $id, ')
+          ..write('userId: $userId, ')
+          ..write('userNom: $userNom, ')
+          ..write('fondInitial: $fondInitial, ')
+          ..write('dateOuverture: $dateOuverture, ')
+          ..write('dateCloture: $dateCloture, ')
+          ..write('especesAttendues: $especesAttendues, ')
+          ..write('especesComptees: $especesComptees, ')
+          ..write('note: $note')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, userId, userNom, fondInitial,
+      dateOuverture, dateCloture, especesAttendues, especesComptees, note);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CaisseSession &&
+          other.id == this.id &&
+          other.userId == this.userId &&
+          other.userNom == this.userNom &&
+          other.fondInitial == this.fondInitial &&
+          other.dateOuverture == this.dateOuverture &&
+          other.dateCloture == this.dateCloture &&
+          other.especesAttendues == this.especesAttendues &&
+          other.especesComptees == this.especesComptees &&
+          other.note == this.note);
+}
+
+class CaisseSessionsCompanion extends UpdateCompanion<CaisseSession> {
+  final Value<int> id;
+  final Value<int> userId;
+  final Value<String> userNom;
+  final Value<double> fondInitial;
+  final Value<DateTime> dateOuverture;
+  final Value<DateTime?> dateCloture;
+  final Value<double?> especesAttendues;
+  final Value<double?> especesComptees;
+  final Value<String?> note;
+  const CaisseSessionsCompanion({
+    this.id = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.userNom = const Value.absent(),
+    this.fondInitial = const Value.absent(),
+    this.dateOuverture = const Value.absent(),
+    this.dateCloture = const Value.absent(),
+    this.especesAttendues = const Value.absent(),
+    this.especesComptees = const Value.absent(),
+    this.note = const Value.absent(),
+  });
+  CaisseSessionsCompanion.insert({
+    this.id = const Value.absent(),
+    required int userId,
+    required String userNom,
+    this.fondInitial = const Value.absent(),
+    required DateTime dateOuverture,
+    this.dateCloture = const Value.absent(),
+    this.especesAttendues = const Value.absent(),
+    this.especesComptees = const Value.absent(),
+    this.note = const Value.absent(),
+  })  : userId = Value(userId),
+        userNom = Value(userNom),
+        dateOuverture = Value(dateOuverture);
+  static Insertable<CaisseSession> custom({
+    Expression<int>? id,
+    Expression<int>? userId,
+    Expression<String>? userNom,
+    Expression<double>? fondInitial,
+    Expression<DateTime>? dateOuverture,
+    Expression<DateTime>? dateCloture,
+    Expression<double>? especesAttendues,
+    Expression<double>? especesComptees,
+    Expression<String>? note,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (userId != null) 'user_id': userId,
+      if (userNom != null) 'user_nom': userNom,
+      if (fondInitial != null) 'fond_initial': fondInitial,
+      if (dateOuverture != null) 'date_ouverture': dateOuverture,
+      if (dateCloture != null) 'date_cloture': dateCloture,
+      if (especesAttendues != null) 'especes_attendues': especesAttendues,
+      if (especesComptees != null) 'especes_comptees': especesComptees,
+      if (note != null) 'note': note,
+    });
+  }
+
+  CaisseSessionsCompanion copyWith(
+      {Value<int>? id,
+      Value<int>? userId,
+      Value<String>? userNom,
+      Value<double>? fondInitial,
+      Value<DateTime>? dateOuverture,
+      Value<DateTime?>? dateCloture,
+      Value<double?>? especesAttendues,
+      Value<double?>? especesComptees,
+      Value<String?>? note}) {
+    return CaisseSessionsCompanion(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      userNom: userNom ?? this.userNom,
+      fondInitial: fondInitial ?? this.fondInitial,
+      dateOuverture: dateOuverture ?? this.dateOuverture,
+      dateCloture: dateCloture ?? this.dateCloture,
+      especesAttendues: especesAttendues ?? this.especesAttendues,
+      especesComptees: especesComptees ?? this.especesComptees,
+      note: note ?? this.note,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<int>(userId.value);
+    }
+    if (userNom.present) {
+      map['user_nom'] = Variable<String>(userNom.value);
+    }
+    if (fondInitial.present) {
+      map['fond_initial'] = Variable<double>(fondInitial.value);
+    }
+    if (dateOuverture.present) {
+      map['date_ouverture'] = Variable<DateTime>(dateOuverture.value);
+    }
+    if (dateCloture.present) {
+      map['date_cloture'] = Variable<DateTime>(dateCloture.value);
+    }
+    if (especesAttendues.present) {
+      map['especes_attendues'] = Variable<double>(especesAttendues.value);
+    }
+    if (especesComptees.present) {
+      map['especes_comptees'] = Variable<double>(especesComptees.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CaisseSessionsCompanion(')
+          ..write('id: $id, ')
+          ..write('userId: $userId, ')
+          ..write('userNom: $userNom, ')
+          ..write('fondInitial: $fondInitial, ')
+          ..write('dateOuverture: $dateOuverture, ')
+          ..write('dateCloture: $dateCloture, ')
+          ..write('especesAttendues: $especesAttendues, ')
+          ..write('especesComptees: $especesComptees, ')
+          ..write('note: $note')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CaisseMouvementsTable extends CaisseMouvements
+    with TableInfo<$CaisseMouvementsTable, CaisseMouvement> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CaisseMouvementsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+      'id', aliasedName, false,
+      hasAutoIncrement: true,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('PRIMARY KEY AUTOINCREMENT'));
+  static const VerificationMeta _sessionIdMeta =
+      const VerificationMeta('sessionId');
+  @override
+  late final GeneratedColumn<int> sessionId = GeneratedColumn<int>(
+      'session_id', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: true,
+      defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'REFERENCES caisse_sessions (id)'));
+  static const VerificationMeta _dateMouvementMeta =
+      const VerificationMeta('dateMouvement');
+  @override
+  late final GeneratedColumn<DateTime> dateMouvement =
+      GeneratedColumn<DateTime>('date_mouvement', aliasedName, false,
+          type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  static const VerificationMeta _typeMeta = const VerificationMeta('type');
+  @override
+  late final GeneratedColumn<String> type = GeneratedColumn<String>(
+      'type', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _documentNumeroMeta =
+      const VerificationMeta('documentNumero');
+  @override
+  late final GeneratedColumn<String> documentNumero = GeneratedColumn<String>(
+      'document_numero', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _modePaiementMeta =
+      const VerificationMeta('modePaiement');
+  @override
+  late final GeneratedColumn<String> modePaiement = GeneratedColumn<String>(
+      'mode_paiement', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _montantMeta =
+      const VerificationMeta('montant');
+  @override
+  late final GeneratedColumn<double> montant = GeneratedColumn<double>(
+      'montant', aliasedName, false,
+      type: DriftSqlType.double, requiredDuringInsert: true);
+  static const VerificationMeta _libelleMeta =
+      const VerificationMeta('libelle');
+  @override
+  late final GeneratedColumn<String> libelle = GeneratedColumn<String>(
+      'libelle', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        sessionId,
+        dateMouvement,
+        type,
+        documentNumero,
+        modePaiement,
+        montant,
+        libelle
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'caisse_mouvements';
+  @override
+  VerificationContext validateIntegrity(Insertable<CaisseMouvement> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('session_id')) {
+      context.handle(_sessionIdMeta,
+          sessionId.isAcceptableOrUnknown(data['session_id']!, _sessionIdMeta));
+    } else if (isInserting) {
+      context.missing(_sessionIdMeta);
+    }
+    if (data.containsKey('date_mouvement')) {
+      context.handle(
+          _dateMouvementMeta,
+          dateMouvement.isAcceptableOrUnknown(
+              data['date_mouvement']!, _dateMouvementMeta));
+    } else if (isInserting) {
+      context.missing(_dateMouvementMeta);
+    }
+    if (data.containsKey('type')) {
+      context.handle(
+          _typeMeta, type.isAcceptableOrUnknown(data['type']!, _typeMeta));
+    } else if (isInserting) {
+      context.missing(_typeMeta);
+    }
+    if (data.containsKey('document_numero')) {
+      context.handle(
+          _documentNumeroMeta,
+          documentNumero.isAcceptableOrUnknown(
+              data['document_numero']!, _documentNumeroMeta));
+    }
+    if (data.containsKey('mode_paiement')) {
+      context.handle(
+          _modePaiementMeta,
+          modePaiement.isAcceptableOrUnknown(
+              data['mode_paiement']!, _modePaiementMeta));
+    } else if (isInserting) {
+      context.missing(_modePaiementMeta);
+    }
+    if (data.containsKey('montant')) {
+      context.handle(_montantMeta,
+          montant.isAcceptableOrUnknown(data['montant']!, _montantMeta));
+    } else if (isInserting) {
+      context.missing(_montantMeta);
+    }
+    if (data.containsKey('libelle')) {
+      context.handle(_libelleMeta,
+          libelle.isAcceptableOrUnknown(data['libelle']!, _libelleMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CaisseMouvement map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CaisseMouvement(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}id'])!,
+      sessionId: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}session_id'])!,
+      dateMouvement: attachedDatabase.typeMapping.read(
+          DriftSqlType.dateTime, data['${effectivePrefix}date_mouvement'])!,
+      type: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}type'])!,
+      documentNumero: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}document_numero']),
+      modePaiement: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}mode_paiement'])!,
+      montant: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}montant'])!,
+      libelle: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}libelle']),
+    );
+  }
+
+  @override
+  $CaisseMouvementsTable createAlias(String alias) {
+    return $CaisseMouvementsTable(attachedDatabase, alias);
+  }
+}
+
+class CaisseMouvement extends DataClass implements Insertable<CaisseMouvement> {
+  final int id;
+  final int sessionId;
+  final DateTime dateMouvement;
+
+  /// Code de `TypeMouvementCaisse`.
+  final String type;
+  final String? documentNumero;
+  final String modePaiement;
+  final double montant;
+  final String? libelle;
+  const CaisseMouvement(
+      {required this.id,
+      required this.sessionId,
+      required this.dateMouvement,
+      required this.type,
+      this.documentNumero,
+      required this.modePaiement,
+      required this.montant,
+      this.libelle});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['session_id'] = Variable<int>(sessionId);
+    map['date_mouvement'] = Variable<DateTime>(dateMouvement);
+    map['type'] = Variable<String>(type);
+    if (!nullToAbsent || documentNumero != null) {
+      map['document_numero'] = Variable<String>(documentNumero);
+    }
+    map['mode_paiement'] = Variable<String>(modePaiement);
+    map['montant'] = Variable<double>(montant);
+    if (!nullToAbsent || libelle != null) {
+      map['libelle'] = Variable<String>(libelle);
+    }
+    return map;
+  }
+
+  CaisseMouvementsCompanion toCompanion(bool nullToAbsent) {
+    return CaisseMouvementsCompanion(
+      id: Value(id),
+      sessionId: Value(sessionId),
+      dateMouvement: Value(dateMouvement),
+      type: Value(type),
+      documentNumero: documentNumero == null && nullToAbsent
+          ? const Value.absent()
+          : Value(documentNumero),
+      modePaiement: Value(modePaiement),
+      montant: Value(montant),
+      libelle: libelle == null && nullToAbsent
+          ? const Value.absent()
+          : Value(libelle),
+    );
+  }
+
+  factory CaisseMouvement.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CaisseMouvement(
+      id: serializer.fromJson<int>(json['id']),
+      sessionId: serializer.fromJson<int>(json['sessionId']),
+      dateMouvement: serializer.fromJson<DateTime>(json['dateMouvement']),
+      type: serializer.fromJson<String>(json['type']),
+      documentNumero: serializer.fromJson<String?>(json['documentNumero']),
+      modePaiement: serializer.fromJson<String>(json['modePaiement']),
+      montant: serializer.fromJson<double>(json['montant']),
+      libelle: serializer.fromJson<String?>(json['libelle']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'sessionId': serializer.toJson<int>(sessionId),
+      'dateMouvement': serializer.toJson<DateTime>(dateMouvement),
+      'type': serializer.toJson<String>(type),
+      'documentNumero': serializer.toJson<String?>(documentNumero),
+      'modePaiement': serializer.toJson<String>(modePaiement),
+      'montant': serializer.toJson<double>(montant),
+      'libelle': serializer.toJson<String?>(libelle),
+    };
+  }
+
+  CaisseMouvement copyWith(
+          {int? id,
+          int? sessionId,
+          DateTime? dateMouvement,
+          String? type,
+          Value<String?> documentNumero = const Value.absent(),
+          String? modePaiement,
+          double? montant,
+          Value<String?> libelle = const Value.absent()}) =>
+      CaisseMouvement(
+        id: id ?? this.id,
+        sessionId: sessionId ?? this.sessionId,
+        dateMouvement: dateMouvement ?? this.dateMouvement,
+        type: type ?? this.type,
+        documentNumero:
+            documentNumero.present ? documentNumero.value : this.documentNumero,
+        modePaiement: modePaiement ?? this.modePaiement,
+        montant: montant ?? this.montant,
+        libelle: libelle.present ? libelle.value : this.libelle,
+      );
+  CaisseMouvement copyWithCompanion(CaisseMouvementsCompanion data) {
+    return CaisseMouvement(
+      id: data.id.present ? data.id.value : this.id,
+      sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
+      dateMouvement: data.dateMouvement.present
+          ? data.dateMouvement.value
+          : this.dateMouvement,
+      type: data.type.present ? data.type.value : this.type,
+      documentNumero: data.documentNumero.present
+          ? data.documentNumero.value
+          : this.documentNumero,
+      modePaiement: data.modePaiement.present
+          ? data.modePaiement.value
+          : this.modePaiement,
+      montant: data.montant.present ? data.montant.value : this.montant,
+      libelle: data.libelle.present ? data.libelle.value : this.libelle,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CaisseMouvement(')
+          ..write('id: $id, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('dateMouvement: $dateMouvement, ')
+          ..write('type: $type, ')
+          ..write('documentNumero: $documentNumero, ')
+          ..write('modePaiement: $modePaiement, ')
+          ..write('montant: $montant, ')
+          ..write('libelle: $libelle')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, sessionId, dateMouvement, type,
+      documentNumero, modePaiement, montant, libelle);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CaisseMouvement &&
+          other.id == this.id &&
+          other.sessionId == this.sessionId &&
+          other.dateMouvement == this.dateMouvement &&
+          other.type == this.type &&
+          other.documentNumero == this.documentNumero &&
+          other.modePaiement == this.modePaiement &&
+          other.montant == this.montant &&
+          other.libelle == this.libelle);
+}
+
+class CaisseMouvementsCompanion extends UpdateCompanion<CaisseMouvement> {
+  final Value<int> id;
+  final Value<int> sessionId;
+  final Value<DateTime> dateMouvement;
+  final Value<String> type;
+  final Value<String?> documentNumero;
+  final Value<String> modePaiement;
+  final Value<double> montant;
+  final Value<String?> libelle;
+  const CaisseMouvementsCompanion({
+    this.id = const Value.absent(),
+    this.sessionId = const Value.absent(),
+    this.dateMouvement = const Value.absent(),
+    this.type = const Value.absent(),
+    this.documentNumero = const Value.absent(),
+    this.modePaiement = const Value.absent(),
+    this.montant = const Value.absent(),
+    this.libelle = const Value.absent(),
+  });
+  CaisseMouvementsCompanion.insert({
+    this.id = const Value.absent(),
+    required int sessionId,
+    required DateTime dateMouvement,
+    required String type,
+    this.documentNumero = const Value.absent(),
+    required String modePaiement,
+    required double montant,
+    this.libelle = const Value.absent(),
+  })  : sessionId = Value(sessionId),
+        dateMouvement = Value(dateMouvement),
+        type = Value(type),
+        modePaiement = Value(modePaiement),
+        montant = Value(montant);
+  static Insertable<CaisseMouvement> custom({
+    Expression<int>? id,
+    Expression<int>? sessionId,
+    Expression<DateTime>? dateMouvement,
+    Expression<String>? type,
+    Expression<String>? documentNumero,
+    Expression<String>? modePaiement,
+    Expression<double>? montant,
+    Expression<String>? libelle,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (sessionId != null) 'session_id': sessionId,
+      if (dateMouvement != null) 'date_mouvement': dateMouvement,
+      if (type != null) 'type': type,
+      if (documentNumero != null) 'document_numero': documentNumero,
+      if (modePaiement != null) 'mode_paiement': modePaiement,
+      if (montant != null) 'montant': montant,
+      if (libelle != null) 'libelle': libelle,
+    });
+  }
+
+  CaisseMouvementsCompanion copyWith(
+      {Value<int>? id,
+      Value<int>? sessionId,
+      Value<DateTime>? dateMouvement,
+      Value<String>? type,
+      Value<String?>? documentNumero,
+      Value<String>? modePaiement,
+      Value<double>? montant,
+      Value<String?>? libelle}) {
+    return CaisseMouvementsCompanion(
+      id: id ?? this.id,
+      sessionId: sessionId ?? this.sessionId,
+      dateMouvement: dateMouvement ?? this.dateMouvement,
+      type: type ?? this.type,
+      documentNumero: documentNumero ?? this.documentNumero,
+      modePaiement: modePaiement ?? this.modePaiement,
+      montant: montant ?? this.montant,
+      libelle: libelle ?? this.libelle,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (sessionId.present) {
+      map['session_id'] = Variable<int>(sessionId.value);
+    }
+    if (dateMouvement.present) {
+      map['date_mouvement'] = Variable<DateTime>(dateMouvement.value);
+    }
+    if (type.present) {
+      map['type'] = Variable<String>(type.value);
+    }
+    if (documentNumero.present) {
+      map['document_numero'] = Variable<String>(documentNumero.value);
+    }
+    if (modePaiement.present) {
+      map['mode_paiement'] = Variable<String>(modePaiement.value);
+    }
+    if (montant.present) {
+      map['montant'] = Variable<double>(montant.value);
+    }
+    if (libelle.present) {
+      map['libelle'] = Variable<String>(libelle.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CaisseMouvementsCompanion(')
+          ..write('id: $id, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('dateMouvement: $dateMouvement, ')
+          ..write('type: $type, ')
+          ..write('documentNumero: $documentNumero, ')
+          ..write('modePaiement: $modePaiement, ')
+          ..write('montant: $montant, ')
+          ..write('libelle: $libelle')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -13963,6 +14893,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $InventoriesTable inventories = $InventoriesTable(this);
   late final $InventoryLinesTable inventoryLines = $InventoryLinesTable(this);
   late final $ExpensesTable expenses = $ExpensesTable(this);
+  late final $CaisseSessionsTable caisseSessions = $CaisseSessionsTable(this);
+  late final $CaisseMouvementsTable caisseMouvements =
+      $CaisseMouvementsTable(this);
   late final UsersDao usersDao = UsersDao(this as AppDatabase);
   late final StoresDao storesDao = StoresDao(this as AppDatabase);
   late final ArticlesDao articlesDao = ArticlesDao(this as AppDatabase);
@@ -14015,7 +14948,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         drafts,
         inventories,
         inventoryLines,
-        expenses
+        expenses,
+        caisseSessions,
+        caisseMouvements
       ];
 }
 
@@ -14132,6 +15067,21 @@ final class $$UsersTableReferences
         .filter((f) => f.createdById.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_expensesRefsTable($_db));
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: cache));
+  }
+
+  static MultiTypedResultKey<$CaisseSessionsTable, List<CaisseSession>>
+      _caisseSessionsRefsTable(_$AppDatabase db) =>
+          MultiTypedResultKey.fromTable(db.caisseSessions,
+              aliasName:
+                  $_aliasNameGenerator(db.users.id, db.caisseSessions.userId));
+
+  $$CaisseSessionsTableProcessedTableManager get caisseSessionsRefs {
+    final manager = $$CaisseSessionsTableTableManager($_db, $_db.caisseSessions)
+        .filter((f) => f.userId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_caisseSessionsRefsTable($_db));
     return ProcessedTableManager(
         manager.$state.copyWith(prefetchedData: cache));
   }
@@ -14285,6 +15235,27 @@ class $$UsersTableFilterComposer extends Composer<_$AppDatabase, $UsersTable> {
             $$ExpensesTableFilterComposer(
               $db: $db,
               $table: $db.expenses,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
+
+  Expression<bool> caisseSessionsRefs(
+      Expression<bool> Function($$CaisseSessionsTableFilterComposer f) f) {
+    final $$CaisseSessionsTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.id,
+        referencedTable: $db.caisseSessions,
+        getReferencedColumn: (t) => t.userId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$CaisseSessionsTableFilterComposer(
+              $db: $db,
+              $table: $db.caisseSessions,
               $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
               joinBuilder: joinBuilder,
               $removeJoinBuilderFromRootComposer:
@@ -14483,6 +15454,27 @@ class $$UsersTableAnnotationComposer
             ));
     return f(composer);
   }
+
+  Expression<T> caisseSessionsRefs<T extends Object>(
+      Expression<T> Function($$CaisseSessionsTableAnnotationComposer a) f) {
+    final $$CaisseSessionsTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.id,
+        referencedTable: $db.caisseSessions,
+        getReferencedColumn: (t) => t.userId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$CaisseSessionsTableAnnotationComposer(
+              $db: $db,
+              $table: $db.caisseSessions,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
 }
 
 class $$UsersTableTableManager extends RootTableManager<
@@ -14502,7 +15494,8 @@ class $$UsersTableTableManager extends RootTableManager<
         bool stockTransfersRefs,
         bool documentPaymentsRefs,
         bool documentHistoriesRefs,
-        bool expensesRefs})> {
+        bool expensesRefs,
+        bool caisseSessionsRefs})> {
   $$UsersTableTableManager(_$AppDatabase db, $UsersTable table)
       : super(TableManagerState(
           db: db,
@@ -14559,7 +15552,8 @@ class $$UsersTableTableManager extends RootTableManager<
               stockTransfersRefs = false,
               documentPaymentsRefs = false,
               documentHistoriesRefs = false,
-              expensesRefs = false}) {
+              expensesRefs = false,
+              caisseSessionsRefs = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [
@@ -14568,7 +15562,8 @@ class $$UsersTableTableManager extends RootTableManager<
                 if (stockTransfersRefs) db.stockTransfers,
                 if (documentPaymentsRefs) db.documentPayments,
                 if (documentHistoriesRefs) db.documentHistories,
-                if (expensesRefs) db.expenses
+                if (expensesRefs) db.expenses,
+                if (caisseSessionsRefs) db.caisseSessions
               ],
               addJoins: null,
               getPrefetchedDataCallback: (items) async {
@@ -14644,6 +15639,18 @@ class $$UsersTableTableManager extends RootTableManager<
                         referencedItemsForCurrentItem:
                             (item, referencedItems) => referencedItems
                                 .where((e) => e.createdById == item.id),
+                        typedResults: items),
+                  if (caisseSessionsRefs)
+                    await $_getPrefetchedData<User, $UsersTable, CaisseSession>(
+                        currentTable: table,
+                        referencedTable:
+                            $$UsersTableReferences._caisseSessionsRefsTable(db),
+                        managerFromTypedResult: (p0) =>
+                            $$UsersTableReferences(db, table, p0)
+                                .caisseSessionsRefs,
+                        referencedItemsForCurrentItem: (item,
+                                referencedItems) =>
+                            referencedItems.where((e) => e.userId == item.id),
                         typedResults: items)
                 ];
               },
@@ -14669,7 +15676,8 @@ typedef $$UsersTableProcessedTableManager = ProcessedTableManager<
         bool stockTransfersRefs,
         bool documentPaymentsRefs,
         bool documentHistoriesRefs,
-        bool expensesRefs})>;
+        bool expensesRefs,
+        bool caisseSessionsRefs})>;
 typedef $$StoresTableCreateCompanionBuilder = StoresCompanion Function({
   Value<int> id,
   required String nom,
@@ -27763,6 +28771,738 @@ typedef $$ExpensesTableProcessedTableManager = ProcessedTableManager<
     (Expense, $$ExpensesTableReferences),
     Expense,
     PrefetchHooks Function({bool createdById})>;
+typedef $$CaisseSessionsTableCreateCompanionBuilder = CaisseSessionsCompanion
+    Function({
+  Value<int> id,
+  required int userId,
+  required String userNom,
+  Value<double> fondInitial,
+  required DateTime dateOuverture,
+  Value<DateTime?> dateCloture,
+  Value<double?> especesAttendues,
+  Value<double?> especesComptees,
+  Value<String?> note,
+});
+typedef $$CaisseSessionsTableUpdateCompanionBuilder = CaisseSessionsCompanion
+    Function({
+  Value<int> id,
+  Value<int> userId,
+  Value<String> userNom,
+  Value<double> fondInitial,
+  Value<DateTime> dateOuverture,
+  Value<DateTime?> dateCloture,
+  Value<double?> especesAttendues,
+  Value<double?> especesComptees,
+  Value<String?> note,
+});
+
+final class $$CaisseSessionsTableReferences
+    extends BaseReferences<_$AppDatabase, $CaisseSessionsTable, CaisseSession> {
+  $$CaisseSessionsTableReferences(
+      super.$_db, super.$_table, super.$_typedResult);
+
+  static $UsersTable _userIdTable(_$AppDatabase db) => db.users
+      .createAlias($_aliasNameGenerator(db.caisseSessions.userId, db.users.id));
+
+  $$UsersTableProcessedTableManager get userId {
+    final $_column = $_itemColumn<int>('user_id')!;
+
+    final manager = $$UsersTableTableManager($_db, $_db.users)
+        .filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_userIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: [item]));
+  }
+
+  static MultiTypedResultKey<$CaisseMouvementsTable, List<CaisseMouvement>>
+      _caisseMouvementsRefsTable(_$AppDatabase db) =>
+          MultiTypedResultKey.fromTable(db.caisseMouvements,
+              aliasName: $_aliasNameGenerator(
+                  db.caisseSessions.id, db.caisseMouvements.sessionId));
+
+  $$CaisseMouvementsTableProcessedTableManager get caisseMouvementsRefs {
+    final manager =
+        $$CaisseMouvementsTableTableManager($_db, $_db.caisseMouvements)
+            .filter((f) => f.sessionId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache =
+        $_typedResult.readTableOrNull(_caisseMouvementsRefsTable($_db));
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: cache));
+  }
+}
+
+class $$CaisseSessionsTableFilterComposer
+    extends Composer<_$AppDatabase, $CaisseSessionsTable> {
+  $$CaisseSessionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get userNom => $composableBuilder(
+      column: $table.userNom, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get fondInitial => $composableBuilder(
+      column: $table.fondInitial, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get dateOuverture => $composableBuilder(
+      column: $table.dateOuverture, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get dateCloture => $composableBuilder(
+      column: $table.dateCloture, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get especesAttendues => $composableBuilder(
+      column: $table.especesAttendues,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get especesComptees => $composableBuilder(
+      column: $table.especesComptees,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get note => $composableBuilder(
+      column: $table.note, builder: (column) => ColumnFilters(column));
+
+  $$UsersTableFilterComposer get userId {
+    final $$UsersTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.userId,
+        referencedTable: $db.users,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$UsersTableFilterComposer(
+              $db: $db,
+              $table: $db.users,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+
+  Expression<bool> caisseMouvementsRefs(
+      Expression<bool> Function($$CaisseMouvementsTableFilterComposer f) f) {
+    final $$CaisseMouvementsTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.id,
+        referencedTable: $db.caisseMouvements,
+        getReferencedColumn: (t) => t.sessionId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$CaisseMouvementsTableFilterComposer(
+              $db: $db,
+              $table: $db.caisseMouvements,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
+}
+
+class $$CaisseSessionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CaisseSessionsTable> {
+  $$CaisseSessionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get userNom => $composableBuilder(
+      column: $table.userNom, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get fondInitial => $composableBuilder(
+      column: $table.fondInitial, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get dateOuverture => $composableBuilder(
+      column: $table.dateOuverture,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get dateCloture => $composableBuilder(
+      column: $table.dateCloture, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get especesAttendues => $composableBuilder(
+      column: $table.especesAttendues,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get especesComptees => $composableBuilder(
+      column: $table.especesComptees,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get note => $composableBuilder(
+      column: $table.note, builder: (column) => ColumnOrderings(column));
+
+  $$UsersTableOrderingComposer get userId {
+    final $$UsersTableOrderingComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.userId,
+        referencedTable: $db.users,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$UsersTableOrderingComposer(
+              $db: $db,
+              $table: $db.users,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$CaisseSessionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CaisseSessionsTable> {
+  $$CaisseSessionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get userNom =>
+      $composableBuilder(column: $table.userNom, builder: (column) => column);
+
+  GeneratedColumn<double> get fondInitial => $composableBuilder(
+      column: $table.fondInitial, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get dateOuverture => $composableBuilder(
+      column: $table.dateOuverture, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get dateCloture => $composableBuilder(
+      column: $table.dateCloture, builder: (column) => column);
+
+  GeneratedColumn<double> get especesAttendues => $composableBuilder(
+      column: $table.especesAttendues, builder: (column) => column);
+
+  GeneratedColumn<double> get especesComptees => $composableBuilder(
+      column: $table.especesComptees, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  $$UsersTableAnnotationComposer get userId {
+    final $$UsersTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.userId,
+        referencedTable: $db.users,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$UsersTableAnnotationComposer(
+              $db: $db,
+              $table: $db.users,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+
+  Expression<T> caisseMouvementsRefs<T extends Object>(
+      Expression<T> Function($$CaisseMouvementsTableAnnotationComposer a) f) {
+    final $$CaisseMouvementsTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.id,
+        referencedTable: $db.caisseMouvements,
+        getReferencedColumn: (t) => t.sessionId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$CaisseMouvementsTableAnnotationComposer(
+              $db: $db,
+              $table: $db.caisseMouvements,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
+}
+
+class $$CaisseSessionsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $CaisseSessionsTable,
+    CaisseSession,
+    $$CaisseSessionsTableFilterComposer,
+    $$CaisseSessionsTableOrderingComposer,
+    $$CaisseSessionsTableAnnotationComposer,
+    $$CaisseSessionsTableCreateCompanionBuilder,
+    $$CaisseSessionsTableUpdateCompanionBuilder,
+    (CaisseSession, $$CaisseSessionsTableReferences),
+    CaisseSession,
+    PrefetchHooks Function({bool userId, bool caisseMouvementsRefs})> {
+  $$CaisseSessionsTableTableManager(
+      _$AppDatabase db, $CaisseSessionsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CaisseSessionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CaisseSessionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CaisseSessionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            Value<int> userId = const Value.absent(),
+            Value<String> userNom = const Value.absent(),
+            Value<double> fondInitial = const Value.absent(),
+            Value<DateTime> dateOuverture = const Value.absent(),
+            Value<DateTime?> dateCloture = const Value.absent(),
+            Value<double?> especesAttendues = const Value.absent(),
+            Value<double?> especesComptees = const Value.absent(),
+            Value<String?> note = const Value.absent(),
+          }) =>
+              CaisseSessionsCompanion(
+            id: id,
+            userId: userId,
+            userNom: userNom,
+            fondInitial: fondInitial,
+            dateOuverture: dateOuverture,
+            dateCloture: dateCloture,
+            especesAttendues: especesAttendues,
+            especesComptees: especesComptees,
+            note: note,
+          ),
+          createCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            required int userId,
+            required String userNom,
+            Value<double> fondInitial = const Value.absent(),
+            required DateTime dateOuverture,
+            Value<DateTime?> dateCloture = const Value.absent(),
+            Value<double?> especesAttendues = const Value.absent(),
+            Value<double?> especesComptees = const Value.absent(),
+            Value<String?> note = const Value.absent(),
+          }) =>
+              CaisseSessionsCompanion.insert(
+            id: id,
+            userId: userId,
+            userNom: userNom,
+            fondInitial: fondInitial,
+            dateOuverture: dateOuverture,
+            dateCloture: dateCloture,
+            especesAttendues: especesAttendues,
+            especesComptees: especesComptees,
+            note: note,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable(table),
+                    $$CaisseSessionsTableReferences(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: (
+              {userId = false, caisseMouvementsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (caisseMouvementsRefs) db.caisseMouvements
+              ],
+              addJoins: <
+                  T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic>>(state) {
+                if (userId) {
+                  state = state.withJoin(
+                    currentTable: table,
+                    currentColumn: table.userId,
+                    referencedTable:
+                        $$CaisseSessionsTableReferences._userIdTable(db),
+                    referencedColumn:
+                        $$CaisseSessionsTableReferences._userIdTable(db).id,
+                  ) as T;
+                }
+
+                return state;
+              },
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (caisseMouvementsRefs)
+                    await $_getPrefetchedData<CaisseSession,
+                            $CaisseSessionsTable, CaisseMouvement>(
+                        currentTable: table,
+                        referencedTable: $$CaisseSessionsTableReferences
+                            ._caisseMouvementsRefsTable(db),
+                        managerFromTypedResult: (p0) =>
+                            $$CaisseSessionsTableReferences(db, table, p0)
+                                .caisseMouvementsRefs,
+                        referencedItemsForCurrentItem:
+                            (item, referencedItems) => referencedItems
+                                .where((e) => e.sessionId == item.id),
+                        typedResults: items)
+                ];
+              },
+            );
+          },
+        ));
+}
+
+typedef $$CaisseSessionsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $CaisseSessionsTable,
+    CaisseSession,
+    $$CaisseSessionsTableFilterComposer,
+    $$CaisseSessionsTableOrderingComposer,
+    $$CaisseSessionsTableAnnotationComposer,
+    $$CaisseSessionsTableCreateCompanionBuilder,
+    $$CaisseSessionsTableUpdateCompanionBuilder,
+    (CaisseSession, $$CaisseSessionsTableReferences),
+    CaisseSession,
+    PrefetchHooks Function({bool userId, bool caisseMouvementsRefs})>;
+typedef $$CaisseMouvementsTableCreateCompanionBuilder
+    = CaisseMouvementsCompanion Function({
+  Value<int> id,
+  required int sessionId,
+  required DateTime dateMouvement,
+  required String type,
+  Value<String?> documentNumero,
+  required String modePaiement,
+  required double montant,
+  Value<String?> libelle,
+});
+typedef $$CaisseMouvementsTableUpdateCompanionBuilder
+    = CaisseMouvementsCompanion Function({
+  Value<int> id,
+  Value<int> sessionId,
+  Value<DateTime> dateMouvement,
+  Value<String> type,
+  Value<String?> documentNumero,
+  Value<String> modePaiement,
+  Value<double> montant,
+  Value<String?> libelle,
+});
+
+final class $$CaisseMouvementsTableReferences extends BaseReferences<
+    _$AppDatabase, $CaisseMouvementsTable, CaisseMouvement> {
+  $$CaisseMouvementsTableReferences(
+      super.$_db, super.$_table, super.$_typedResult);
+
+  static $CaisseSessionsTable _sessionIdTable(_$AppDatabase db) =>
+      db.caisseSessions.createAlias($_aliasNameGenerator(
+          db.caisseMouvements.sessionId, db.caisseSessions.id));
+
+  $$CaisseSessionsTableProcessedTableManager get sessionId {
+    final $_column = $_itemColumn<int>('session_id')!;
+
+    final manager = $$CaisseSessionsTableTableManager($_db, $_db.caisseSessions)
+        .filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_sessionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: [item]));
+  }
+}
+
+class $$CaisseMouvementsTableFilterComposer
+    extends Composer<_$AppDatabase, $CaisseMouvementsTable> {
+  $$CaisseMouvementsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get dateMouvement => $composableBuilder(
+      column: $table.dateMouvement, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get type => $composableBuilder(
+      column: $table.type, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get documentNumero => $composableBuilder(
+      column: $table.documentNumero,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get modePaiement => $composableBuilder(
+      column: $table.modePaiement, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get montant => $composableBuilder(
+      column: $table.montant, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get libelle => $composableBuilder(
+      column: $table.libelle, builder: (column) => ColumnFilters(column));
+
+  $$CaisseSessionsTableFilterComposer get sessionId {
+    final $$CaisseSessionsTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.sessionId,
+        referencedTable: $db.caisseSessions,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$CaisseSessionsTableFilterComposer(
+              $db: $db,
+              $table: $db.caisseSessions,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$CaisseMouvementsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CaisseMouvementsTable> {
+  $$CaisseMouvementsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get dateMouvement => $composableBuilder(
+      column: $table.dateMouvement,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get type => $composableBuilder(
+      column: $table.type, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get documentNumero => $composableBuilder(
+      column: $table.documentNumero,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get modePaiement => $composableBuilder(
+      column: $table.modePaiement,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get montant => $composableBuilder(
+      column: $table.montant, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get libelle => $composableBuilder(
+      column: $table.libelle, builder: (column) => ColumnOrderings(column));
+
+  $$CaisseSessionsTableOrderingComposer get sessionId {
+    final $$CaisseSessionsTableOrderingComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.sessionId,
+        referencedTable: $db.caisseSessions,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$CaisseSessionsTableOrderingComposer(
+              $db: $db,
+              $table: $db.caisseSessions,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$CaisseMouvementsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CaisseMouvementsTable> {
+  $$CaisseMouvementsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get dateMouvement => $composableBuilder(
+      column: $table.dateMouvement, builder: (column) => column);
+
+  GeneratedColumn<String> get type =>
+      $composableBuilder(column: $table.type, builder: (column) => column);
+
+  GeneratedColumn<String> get documentNumero => $composableBuilder(
+      column: $table.documentNumero, builder: (column) => column);
+
+  GeneratedColumn<String> get modePaiement => $composableBuilder(
+      column: $table.modePaiement, builder: (column) => column);
+
+  GeneratedColumn<double> get montant =>
+      $composableBuilder(column: $table.montant, builder: (column) => column);
+
+  GeneratedColumn<String> get libelle =>
+      $composableBuilder(column: $table.libelle, builder: (column) => column);
+
+  $$CaisseSessionsTableAnnotationComposer get sessionId {
+    final $$CaisseSessionsTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.sessionId,
+        referencedTable: $db.caisseSessions,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$CaisseSessionsTableAnnotationComposer(
+              $db: $db,
+              $table: $db.caisseSessions,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$CaisseMouvementsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $CaisseMouvementsTable,
+    CaisseMouvement,
+    $$CaisseMouvementsTableFilterComposer,
+    $$CaisseMouvementsTableOrderingComposer,
+    $$CaisseMouvementsTableAnnotationComposer,
+    $$CaisseMouvementsTableCreateCompanionBuilder,
+    $$CaisseMouvementsTableUpdateCompanionBuilder,
+    (CaisseMouvement, $$CaisseMouvementsTableReferences),
+    CaisseMouvement,
+    PrefetchHooks Function({bool sessionId})> {
+  $$CaisseMouvementsTableTableManager(
+      _$AppDatabase db, $CaisseMouvementsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CaisseMouvementsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CaisseMouvementsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CaisseMouvementsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            Value<int> sessionId = const Value.absent(),
+            Value<DateTime> dateMouvement = const Value.absent(),
+            Value<String> type = const Value.absent(),
+            Value<String?> documentNumero = const Value.absent(),
+            Value<String> modePaiement = const Value.absent(),
+            Value<double> montant = const Value.absent(),
+            Value<String?> libelle = const Value.absent(),
+          }) =>
+              CaisseMouvementsCompanion(
+            id: id,
+            sessionId: sessionId,
+            dateMouvement: dateMouvement,
+            type: type,
+            documentNumero: documentNumero,
+            modePaiement: modePaiement,
+            montant: montant,
+            libelle: libelle,
+          ),
+          createCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            required int sessionId,
+            required DateTime dateMouvement,
+            required String type,
+            Value<String?> documentNumero = const Value.absent(),
+            required String modePaiement,
+            required double montant,
+            Value<String?> libelle = const Value.absent(),
+          }) =>
+              CaisseMouvementsCompanion.insert(
+            id: id,
+            sessionId: sessionId,
+            dateMouvement: dateMouvement,
+            type: type,
+            documentNumero: documentNumero,
+            modePaiement: modePaiement,
+            montant: montant,
+            libelle: libelle,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable(table),
+                    $$CaisseMouvementsTableReferences(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: ({sessionId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins: <
+                  T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic>>(state) {
+                if (sessionId) {
+                  state = state.withJoin(
+                    currentTable: table,
+                    currentColumn: table.sessionId,
+                    referencedTable:
+                        $$CaisseMouvementsTableReferences._sessionIdTable(db),
+                    referencedColumn: $$CaisseMouvementsTableReferences
+                        ._sessionIdTable(db)
+                        .id,
+                  ) as T;
+                }
+
+                return state;
+              },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ));
+}
+
+typedef $$CaisseMouvementsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $CaisseMouvementsTable,
+    CaisseMouvement,
+    $$CaisseMouvementsTableFilterComposer,
+    $$CaisseMouvementsTableOrderingComposer,
+    $$CaisseMouvementsTableAnnotationComposer,
+    $$CaisseMouvementsTableCreateCompanionBuilder,
+    $$CaisseMouvementsTableUpdateCompanionBuilder,
+    (CaisseMouvement, $$CaisseMouvementsTableReferences),
+    CaisseMouvement,
+    PrefetchHooks Function({bool sessionId})>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -27823,4 +29563,8 @@ class $AppDatabaseManager {
       $$InventoryLinesTableTableManager(_db, _db.inventoryLines);
   $$ExpensesTableTableManager get expenses =>
       $$ExpensesTableTableManager(_db, _db.expenses);
+  $$CaisseSessionsTableTableManager get caisseSessions =>
+      $$CaisseSessionsTableTableManager(_db, _db.caisseSessions);
+  $$CaisseMouvementsTableTableManager get caisseMouvements =>
+      $$CaisseMouvementsTableTableManager(_db, _db.caisseMouvements);
 }

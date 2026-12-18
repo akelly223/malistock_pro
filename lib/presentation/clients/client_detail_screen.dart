@@ -11,6 +11,7 @@ import '../../core/widgets/app_text_field.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/constants/db_constants.dart';
+import '../../core/permissions/permissions.dart';
 import 'providers/client_provider.dart';
 
 class ClientDetailScreen extends ConsumerStatefulWidget {
@@ -122,10 +123,12 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
       appBar: AppBar(
         title: const Text('Détail client'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: () => context.push('/clients/${widget.clientId}/edit'),
-          ),
+          if (Permissions.peutGererClients(ref.watch(sessionProvider)))
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () =>
+                  context.push('/clients/${widget.clientId}/edit'),
+            ),
         ],
       ),
       body: clientAsync.when(

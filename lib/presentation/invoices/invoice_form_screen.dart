@@ -452,7 +452,7 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
           Expanded(
             flex: 3,
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -463,7 +463,7 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
                         .searchArticles(query),
                     onSelected: _ajouterArticle,
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 10),
                   Expanded(
                     child: _panier.isEmpty
                         ? Center(
@@ -478,7 +478,7 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
                         : ListView.separated(
                             itemCount: _panier.length,
                             separatorBuilder: (_, __) =>
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 4),
                             itemBuilder: (context, index) {
                               return CartLineTile(
                                 key: ValueKey(_panier[index].articleId),

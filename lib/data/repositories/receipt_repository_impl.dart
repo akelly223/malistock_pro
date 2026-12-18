@@ -36,9 +36,12 @@ class _LignePaiement {
 class ReceiptRepositoryImpl implements ReceiptRepository {
   final AppDatabase db;
 
-  ReceiptRepositoryImpl(this.db);
+  /// Faux sur un poste vendeur : les achats lui sont interdits.
+  final bool avecAchats;
 
-  static const String _requeteUnifiee = '''
+  ReceiptRepositoryImpl(this.db, {this.avecAchats = true});
+
+  static const String _requeteVentes = '''
     SELECT
       'v2' AS source, dp.id AS payment_id, dp.numero_recu AS numero_recu,
       dp.date_creation AS date_epoch, dp.montant AS montant,
@@ -66,7 +69,9 @@ class ReceiptRepositoryImpl implements ReceiptRepository {
     LEFT JOIN clients c ON i.client_id = c.id
     LEFT JOIN users u ON p.user_id = u.id
     WHERE p.numero_recu IS NOT NULL AND p.invoice_id IS NOT NULL
+  ''';
 
+  static const String _requeteAchats = '''
     UNION ALL
 
     SELECT
@@ -141,7 +146,10 @@ class ReceiptRepositoryImpl implements ReceiptRepository {
 
   @override
   Future<List<PaymentReceiptEntity>> getAllReceipts() async {
-    final rows = await db.customSelect(_requeteUnifiee).get();
+    final rows = await db
+        .customSelect(
+            avecAchats ? _requeteVentes + _requeteAchats : _requeteVentes)
+        .get();
     final lignes = rows.map((r) => _toLigne(r.data)).toList();
     return _calculerRecus(lignes);
   }

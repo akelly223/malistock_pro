@@ -5,8 +5,10 @@ import 'package:path/path.dart' as p;
 
 import '../../core/container/active_container_context.dart';
 import '../../core/container/mstk_container_service.dart';
+import '../../core/container/recuperation_service.dart';
 import '../../core/services/backup_service.dart';
 import 'repository_providers.dart';
+import 'serveur_postes_provider.dart';
 import 'session_provider.dart';
 
 /// État du conteneur `.mstk` actuellement ouvert : `null` tant
@@ -23,6 +25,11 @@ final activeContainerProvider =
 /// centaines d'articles.
 const _delaiAutosave = Duration(seconds: 2);
 
+/// Attente maximale avant une auto-sauvegarde, même si les écritures ne
+/// s'arrêtent jamais : avec plusieurs postes vendeurs, l'accalmie de
+/// [_delaiAutosave] pourrait ne pas arriver de la journée.
+const _delaiMaxAutosave = Duration(seconds: 10);
+
 class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
   final Ref _ref;
   ActiveContainerNotifier(this._ref) : super(null);
@@ -31,6 +38,9 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
   Timer? _minuteurAutosave;
   bool _sauvegardeEnCours = false;
   bool _autreSauvegardeDemandee = false;
+
+  /// Date de la première écriture non encore enregistrée dans le `.mstk`.
+  DateTime? _premiereModification;
 
   /// Ferme le conteneur actuellement ouvert, s'il y en a un : ferme
   /// explicitement la connexion `AppDatabase` AVANT toute manipulation
@@ -45,6 +55,22 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
     final container = state;
     if (container == null) return;
 
+    // Les postes vendeurs d'abord : plus aucune écriture ne doit arriver
+    // après l'enregistrement qui suit.
+    await _ref.read(serveurPostesProvider.notifier).surFermetureDossier();
+
+    // Enregistre les toutes dernières opérations (celles que l'auto-
+    // sauvegarde n'a pas encore eu le temps d'écrire). En cas d'échec, le
+    // dossier de travail est conservé pour rester récupérable.
+    var conserverDossier = false;
+    await _attendreFinSauvegarde();
+    if (_premiereModification != null) {
+      try {
+        await sauvegarder();
+      } catch (_) {
+        conserverDossier = true;
+      }
+    }
     _arreterAutosave();
     await _ref.read(databaseProvider).close();
     // ActiveContainerContext ET state DOIVENT être vidés AVANT
@@ -57,7 +83,8 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
     state = null;
     _ref.invalidate(databaseProvider);
 
-    await MstkContainerService.fermer(container);
+    await MstkContainerService.fermer(container,
+        conserverDossier: conserverDossier);
     _ref.read(sessionProvider.notifier).logout();
   }
 
@@ -83,6 +110,7 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
     // risque de le faire par sécurité).
     _ref.invalidate(databaseProvider);
     _demarrerAutosave();
+    unawaited(_ref.read(serveurPostesProvider.notifier).surDossierOuvert());
   }
 
   /// Écoute chaque écriture validée sur `AppDatabase` (`tableUpdates()`,
@@ -90,14 +118,37 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
   /// et programme une auto-sauvegarde après [_delaiAutosave] d'accalmie.
   /// Redémarré depuis zéro à chaque nouvelle écriture : un import de
   /// nombreux articles ne déclenche qu'UNE sauvegarde, juste après la
-  /// dernière ligne, jamais une par ligne.
+  /// dernière ligne, jamais une par ligne — dans la limite de
+  /// [_delaiMaxAutosave].
   void _demarrerAutosave() {
     _ecouteModifications?.cancel();
     _ecouteModifications =
         _ref.read(databaseProvider).tableUpdates().listen((_) {
-      _minuteurAutosave?.cancel();
-      _minuteurAutosave = Timer(_delaiAutosave, _declencherAutosave);
+      _noterModification();
+      _programmerAutosave();
     });
+  }
+
+  void _noterModification() {
+    final container = state;
+    if (container == null || _premiereModification != null) return;
+    _premiereModification = DateTime.now();
+    try {
+      RecuperationService.marquerModifie(
+          container.dossierTravail, container.cheminFichier);
+    } catch (_) {
+      // Le témoin n'est qu'un filet de sécurité : son échec ne doit pas
+      // gêner la vente en cours.
+    }
+  }
+
+  void _programmerAutosave() {
+    final debut = _premiereModification ?? DateTime.now();
+    final reste = _delaiMaxAutosave - DateTime.now().difference(debut);
+    final delai = reste < _delaiAutosave ? reste : _delaiAutosave;
+    _minuteurAutosave?.cancel();
+    _minuteurAutosave =
+        Timer(delai.isNegative ? Duration.zero : delai, _declencherAutosave);
   }
 
   void _arreterAutosave() {
@@ -106,6 +157,13 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
     _minuteurAutosave?.cancel();
     _minuteurAutosave = null;
     _autreSauvegardeDemandee = false;
+    _premiereModification = null;
+  }
+
+  Future<void> _attendreFinSauvegarde() async {
+    while (_sauvegardeEnCours) {
+      await Future.delayed(const Duration(milliseconds: 50));
+    }
   }
 
   Future<void> _declencherAutosave() async {
@@ -118,7 +176,7 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
     }
     _sauvegardeEnCours = true;
     try {
-      await sauvegarder();
+      await _enregistrer();
     } catch (_) {
       // Best-effort et silencieux : une auto-sauvegarde en tâche de
       // fond ne doit jamais interrompre l'utilisateur. La sauvegarde
@@ -137,12 +195,45 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
   /// Enregistre le conteneur ouvert sur disque (rechiffrement),
   /// après avoir vidé le WAL SQLite pour que le fichier sur disque
   /// reflète bien toutes les écritures validées.
-  Future<void> sauvegarder({String? nouveauMotDePasse}) async {
+  Future<void> sauvegarder({String? nouveauMotDePasse}) =>
+      _exclusif(() => _enregistrer(nouveauMotDePasse: nouveauMotDePasse));
+
+  Future<void> _enregistrer({String? nouveauMotDePasse}) async {
     final container = state;
     if (container == null) return;
-    await _ref.read(databaseProvider).customStatement('PRAGMA wal_checkpoint(FULL)');
-    await MstkContainerService.sauvegarder(container,
-        nouveauMotDePasse: nouveauMotDePasse);
+    // Remis à zéro AVANT l'instantané : une écriture survenant pendant la
+    // sauvegarde n'y figure pas, elle doit donc en redemander une autre.
+    final debutPrecedent = _premiereModification;
+    _premiereModification = null;
+    try {
+      await _avecInstantane(
+          container,
+          () => MstkContainerService.sauvegarder(container,
+              nouveauMotDePasse: nouveauMotDePasse));
+      if (_premiereModification == null) {
+        RecuperationService.marquerEnregistre(container.dossierTravail);
+      }
+    } catch (_) {
+      _premiereModification = debutPrecedent ?? _premiereModification;
+      rethrow;
+    }
+  }
+
+  /// Exécute [action] avec une copie figée et cohérente de la base dans
+  /// le dossier de travail (voir [MstkContainerService.nomInstantane]).
+  Future<T> _avecInstantane<T>(
+      OpenedMstkContainer container, Future<T> Function() action) async {
+    final instantane = File(p.join(
+        container.dossierTravail.path, MstkContainerService.nomInstantane));
+    if (instantane.existsSync()) instantane.deleteSync();
+    try {
+      await _ref
+          .read(databaseProvider)
+          .customStatement('VACUUM INTO ?', [instantane.path]);
+      return await action();
+    } finally {
+      if (instantane.existsSync()) instantane.deleteSync();
+    }
   }
 
   /// Sauvegarde finale appelée par `CloseSaveGuard` juste avant de
@@ -153,9 +244,6 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
   Future<void> sauvegarderPourFermeture() async {
     _minuteurAutosave?.cancel();
     _minuteurAutosave = null;
-    while (_sauvegardeEnCours) {
-      await Future.delayed(const Duration(milliseconds: 50));
-    }
     await sauvegarder();
   }
 
@@ -188,7 +276,7 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
   /// Définit (ou change) le mot de passe du fichier ouvert : le `.mstk`
   /// est immédiatement rechiffré avec ce nouveau mot de passe.
   Future<void> definirMotDePasse(String nouveauMotDePasse) =>
-      _exclusif(() => sauvegarder(nouveauMotDePasse: nouveauMotDePasse));
+      sauvegarder(nouveauMotDePasse: nouveauMotDePasse);
 
   /// Crée une sauvegarde chiffrée `.mstkbak` (voir [BackupService]).
   /// Si d'anciennes sauvegardes en clair ont été converties au passage,
@@ -200,20 +288,19 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
         return const BackupResult(
             succes: false, message: 'Aucun dossier ouvert.');
       }
-      await _ref
-          .read(databaseProvider)
-          .customStatement('PRAGMA wal_checkpoint(FULL)');
       final avaitAnciennes = Directory(p.join(container.dossierTravail.path,
               BackupService.ancienDossierSauvegardes))
           .existsSync();
-      final resultat = await BackupService.exporterSauvegarde(
-        dossierTravail: container.dossierTravail,
-        cheminMstk: container.cheminFichier,
-        motDePasse: container.motDePasse,
-        cheminDestination: cheminDestination,
-      );
+      final resultat = await _avecInstantane(
+          container,
+          () => BackupService.exporterSauvegarde(
+                dossierTravail: container.dossierTravail,
+                cheminMstk: container.cheminFichier,
+                motDePasse: container.motDePasse,
+                cheminDestination: cheminDestination,
+              ));
       if (resultat.succes && avaitAnciennes) {
-        await MstkContainerService.sauvegarder(container);
+        await _enregistrer();
       }
       return resultat;
     });
@@ -250,6 +337,7 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
   Future<void> restaurerDepuis(Directory contenuRestaure) async {
     final container = state;
     if (container == null) return;
+    await _ref.read(serveurPostesProvider.notifier).surFermetureDossier();
     _arreterAutosave();
     while (_sauvegardeEnCours) {
       await Future.delayed(const Duration(milliseconds: 50));
@@ -266,11 +354,34 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
       await BackupService.remplacerContenu(
           source: contenuRestaure, cible: container.dossierTravail);
       await MstkContainerService.sauvegarder(container);
+      RecuperationService.marquerEnregistre(container.dossierTravail);
     } finally {
       await MstkContainerService.fermer(container);
       _ref.read(sessionProvider.notifier).logout();
     }
     await ouvrir(fichier, motDePasse: motDePasse);
+  }
+
+  /// Sessions interrompues dont les opérations appartiennent au fichier
+  /// actuellement ouvert.
+  Future<List<SessionInterrompue>> sessionsInterrompues() async {
+    final container = state;
+    if (container == null) return const [];
+    return RecuperationService.pourFichier(container.cheminFichier,
+        dossierActif: container.dossierTravail.path);
+  }
+
+  /// Remet dans le fichier ouvert les opérations d'une session
+  /// interrompue. Le `.mstk` actuel est d'abord copié à côté (chemin
+  /// retourné), puis les données de [session] prennent sa place.
+  Future<String> recupererSession(SessionInterrompue session) async {
+    final chemin = state!.cheminFichier;
+    final copie = '${p.withoutExtension(chemin)} - avant recuperation '
+        '${BackupService.formatHorodatage(DateTime.now())}.mstk';
+    await enregistrerCopie(File(copie));
+    await restaurerDepuis(session.dossier);
+    await RecuperationService.abandonner(session);
+    return copie;
   }
 
   /// Enregistre une copie du conteneur ouvert à un autre emplacement,
@@ -279,9 +390,10 @@ class ActiveContainerNotifier extends StateNotifier<OpenedMstkContainer?> {
       {String? motDePasse}) async {
     final container = state;
     if (container == null) return;
-    await _ref.read(databaseProvider).customStatement('PRAGMA wal_checkpoint(FULL)');
-    await MstkContainerService.enregistrerSousCopie(
-        container, nouveauFichier,
-        motDePasse: motDePasse);
+    await _exclusif(() => _avecInstantane(
+        container,
+        () => MstkContainerService.enregistrerSousCopie(
+            container, nouveauFichier,
+            motDePasse: motDePasse)));
   }
 }

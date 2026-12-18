@@ -6,6 +6,7 @@ import '../../app/providers/licence_provider.dart';
 import '../../app/theme/app_colors.dart';
 import '../../core/licence/licence_service.dart';
 import '../../core/licence/licence_write_guard.dart';
+import '../../core/permissions/permissions.dart';
 
 /// Bandeau en haut du contenu : rappel dans les derniers jours d'essai,
 /// puis rappel permanent de la lecture seule une fois l'essai terminé.
@@ -16,7 +17,9 @@ class LicenceBanner extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final etat = ref.watch(licenceProvider);
-    if (!etat.lectureSeule && !etat.afficherRappel) {
+    // Poste vendeur : seule compte la licence du PC admin.
+    if (Permissions.posteVendeur ||
+        !etat.lectureSeule && !etat.afficherRappel) {
       return const SizedBox.shrink();
     }
 

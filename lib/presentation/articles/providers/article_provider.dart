@@ -28,8 +28,8 @@ final filteredArticlesProvider =
   return repo.searchArticles(query.trim());
 });
 
-/// Suggestions pour l'autocomplete du formulaire article (limité à 5
-/// résultats, voir cahier des charges : "ri" -> "Riz local", etc.)
+/// Suggestions pour l'autocomplete du formulaire article
+/// ("ri" -> "Riz local", etc.)
 final articleSuggestionsProvider =
     FutureProvider.autoDispose.family<List<ArticleEntity>, String>(
   (ref, query) async {
