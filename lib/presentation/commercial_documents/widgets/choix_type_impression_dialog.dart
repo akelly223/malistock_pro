@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../app/theme/app_colors.dart';
 import '../../../core/permissions/permissions.dart';
 import '../../../domain/entities/document_type.dart';
+import 'format_impression_dialog.dart';
+
+/// Type sous lequel enregistrer la vente, et papier sur lequel l'imprimer.
+typedef ChoixImpression = ({DocumentType type, FormatImpression format});
 
 /// Types proposés par « Imprimer… » sur l'écran de vente, dans l'ordre de
-/// la chaîne commerciale (comme dans Sage). Raccourcis clavier 1 à 4.
+/// la chaîne commerciale (comme dans Sage). Raccourcis clavier 1 à 4,
+/// le numéro suivant étant le ticket de caisse.
 /// Un poste vendeur ne fait que des proformas et des factures.
 List<DocumentType> get typesImpressionVente => [
       DocumentType.proforma,
@@ -32,12 +36,17 @@ String _effet(DocumentType type) => switch (type) {
     };
 
 /// Demande sous quel type enregistrer et imprimer la vente en cours.
-/// Retourne null si l'utilisateur annule. Entrée = Facture.
-Future<DocumentType?> showChoixTypeImpressionDialog(BuildContext context) {
-  return showDialog<DocumentType>(
+/// Retourne null si l'utilisateur annule. Entrée = Facture A4. Le ticket de
+/// caisse est une facture comme une autre, imprimée sur petit rouleau.
+Future<ChoixImpression?> showChoixTypeImpressionDialog(BuildContext context) {
+  return showDialog<ChoixImpression>(
     context: context,
     builder: (ctx) {
-      void choisir(DocumentType t) => Navigator.of(ctx).pop(t);
+      void choisir(DocumentType t) =>
+          Navigator.of(ctx).pop((type: t, format: FormatImpression.a4));
+      void choisirTicket() => Navigator.of(ctx)
+          .pop((type: DocumentType.facture, format: FormatImpression.ticket));
+      final indexTicket = typesImpressionVente.length;
       return CallbackShortcuts(
         bindings: {
           for (var i = 0; i < typesImpressionVente.length; i++) ...{
@@ -48,6 +57,10 @@ Future<DocumentType?> showChoixTypeImpressionDialog(BuildContext context) {
                     LogicalKeyboardKey(LogicalKeyboardKey.numpad1.keyId + i)):
                 () => choisir(typesImpressionVente[i]),
           },
+          SingleActivator(LogicalKeyboardKey(
+              LogicalKeyboardKey.digit1.keyId + indexTicket)): choisirTicket,
+          SingleActivator(LogicalKeyboardKey(
+              LogicalKeyboardKey.numpad1.keyId + indexTicket)): choisirTicket,
           const SingleActivator(LogicalKeyboardKey.enter): () =>
               choisir(DocumentType.facture),
           const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
@@ -56,6 +69,7 @@ Future<DocumentType?> showChoixTypeImpressionDialog(BuildContext context) {
         child: Focus(
           autofocus: true,
           child: AlertDialog(
+            scrollable: true,
             title: const Text('Imprimer la vente comme…'),
             content: SizedBox(
               width: 420,
@@ -63,13 +77,23 @@ Future<DocumentType?> showChoixTypeImpressionDialog(BuildContext context) {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   for (var i = 0; i < typesImpressionVente.length; i++)
-                    _TuileType(
+                    TuileImpression(
                       raccourci: '${i + 1}',
-                      type: typesImpressionVente[i],
+                      icone: _icone(typesImpressionVente[i]),
+                      titre: typesImpressionVente[i].libelle,
+                      sousTitre: _effet(typesImpressionVente[i]),
                       parDefaut:
                           typesImpressionVente[i] == DocumentType.facture,
                       onTap: () => choisir(typesImpressionVente[i]),
                     ),
+                  TuileImpression(
+                    icone: Icons.receipt_outlined,
+                    titre: 'Ticket de caisse',
+                    sousTitre: 'Facture sur petite imprimante, '
+                        'rouleau 57 mm (57×40)',
+                    raccourci: '${indexTicket + 1}',
+                    onTap: choisirTicket,
+                  ),
                 ],
               ),
             ),
@@ -84,51 +108,4 @@ Future<DocumentType?> showChoixTypeImpressionDialog(BuildContext context) {
       );
     },
   );
-}
-
-class _TuileType extends StatelessWidget {
-  final String raccourci;
-  final DocumentType type;
-  final bool parDefaut;
-  final VoidCallback onTap;
-
-  const _TuileType({
-    required this.raccourci,
-    required this.type,
-    required this.parDefaut,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Material(
-        color: parDefaut
-            ? AppColors.primary.withValues(alpha: 0.08)
-            : Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: BorderSide(
-            color: parDefaut ? AppColors.primary : AppColors.border,
-          ),
-        ),
-        child: ListTile(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          leading: Icon(_icone(type), color: AppColors.primary),
-          title: Text(
-            type.libelle,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(_effet(type)),
-          trailing: Text(
-            parDefaut ? '$raccourci / Entrée' : raccourci,
-            style: const TextStyle(color: AppColors.textSecondary),
-          ),
-          onTap: onTap,
-        ),
-      ),
-    );
-  }
 }

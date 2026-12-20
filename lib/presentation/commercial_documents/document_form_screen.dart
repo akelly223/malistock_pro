@@ -22,13 +22,13 @@ import '../../domain/entities/article.dart';
 import '../../domain/entities/document_type.dart';
 import '../../domain/entities/document_input.dart';
 import '../../core/services/document_printable_mapper.dart';
-import '../../core/services/pdf_document_service.dart';
 import '../articles/providers/article_provider.dart';
 import '../settings/providers/settings_provider.dart';
 import 'documents_list_screen.dart' show routePrefixPourType;
 import 'providers/commercial_document_providers.dart';
 import 'providers/document_form_notifier.dart';
 import 'widgets/choix_type_impression_dialog.dart';
+import 'widgets/format_impression_dialog.dart';
 
 /// Formulaire de création / édition d'un document commercial V2.
 ///
@@ -226,8 +226,9 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
   /// Facture), enregistre la vente dans ce type, l'imprime, puis ouvre la
   /// fiche du document créé.
   Future<void> _imprimerSous() async {
-    final cible = await showChoixTypeImpressionDialog(context);
-    if (cible == null || !mounted) return;
+    final choix = await showChoixTypeImpressionDialog(context);
+    if (choix == null || !mounted) return;
+    final cible = choix.type;
 
     final notifier = ref.read(documentFormProvider(_key).notifier);
     _impressionEnCours = true;
@@ -243,7 +244,8 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
             await ref.read(commercialDocumentRepositoryProvider).getParId(id);
         final settings = await ref.read(appSettingsProvider.future);
         if (doc != null) {
-          await PdfDocumentService.printDocument(
+          await imprimerAuFormat(
+            choix.format,
             document: doc.toPrintableDocument(),
             settings: settings,
           );

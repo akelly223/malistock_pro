@@ -24,6 +24,7 @@ import '../../core/widgets/document_transform_dialog.dart';
 import '../settings/providers/settings_provider.dart';
 import 'documents_list_screen.dart' show routePrefixPourType;
 import 'providers/commercial_document_providers.dart';
+import 'widgets/format_impression_dialog.dart';
 
 /// Écran de détail d'un document commercial V2 (toutes pièces confondues).
 class DocumentDetailScreen extends ConsumerStatefulWidget {
@@ -217,10 +218,16 @@ class _DocumentDetailScreenState
   }
 
   Future<void> _imprimer(DocumentEntity doc) async {
+    // Seules les factures existent aussi en ticket de caisse.
+    final format = doc.type == DocumentType.facture
+        ? await showFormatImpressionDialog(context)
+        : FormatImpression.a4;
+    if (format == null || !mounted) return;
     setState(() => _isLoading = true);
     try {
       final settings = await ref.read(appSettingsProvider.future);
-      await PdfDocumentService.printDocument(
+      await imprimerAuFormat(
+        format,
         document: doc.toPrintableDocument(),
         settings: settings,
       );
