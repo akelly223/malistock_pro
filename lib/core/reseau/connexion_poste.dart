@@ -110,7 +110,7 @@ class ConnexionPoste {
       client.close(force: true);
       throw ConnexionPosteException(
           'PC admin introuvable à l\'adresse $adresse. Vérifiez qu\'il est '
-          'allumé, que MaliStock Pro y est ouvert avec le multi-postes '
+          'allumé, que MaliBook Pro y est ouvert avec le multi-postes '
           'activé, et que les deux PC sont sur le même réseau.');
     }
     if (_arrete) {

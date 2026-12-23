@@ -15,7 +15,7 @@ import 'temp_workspace_service.dart';
 final class MstkVerrouilleException extends MstkException {
   const MstkVerrouilleException(
       [super.message =
-          'Ce fichier est déjà ouvert par une autre instance de MaliStock Pro.']);
+          'Ce fichier est déjà ouvert par une autre instance de MaliBook Pro.']);
 }
 
 /// Un fichier `.mstk` actuellement ouvert : verrou OS exclusif tenu

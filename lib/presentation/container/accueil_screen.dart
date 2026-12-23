@@ -45,8 +45,8 @@ class _AccueilScreenState extends ConsumerState<AccueilScreen> {
   Future<void> _ouvrirFichierDeLancementSiPresent() async {
     final chemin = ref.read(launchFileProvider);
     if (chemin == null || !mounted) return;
-    await _executer(() =>
-        ContainerActions.ouvrir(context, ref, cheminPredefini: chemin));
+    await _executer(
+        () => ContainerActions.ouvrir(context, ref, cheminPredefini: chemin));
   }
 
   Future<void> _executer(Future<void> Function() action) async {
@@ -81,8 +81,7 @@ class _AccueilScreenState extends ConsumerState<AccueilScreen> {
               onPressed: () => Navigator.of(ctx).pop(false),
               child: const Text('Annuler')),
           AppButton(
-              label: 'Continuer',
-              onPressed: () => Navigator.of(ctx).pop(true)),
+              label: 'Continuer', onPressed: () => Navigator.of(ctx).pop(true)),
         ],
       ),
     );
@@ -113,9 +112,9 @@ class _AccueilScreenState extends ConsumerState<AccueilScreen> {
         );
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(
-              'Conversion réussie : $cheminFinal. Votre ancien dossier '
-              'n\'a pas été modifié.'),
+          content:
+              Text('Conversion réussie : $cheminFinal. Votre ancien dossier '
+                  'n\'a pas été modifié.'),
           duration: const Duration(seconds: 6),
         ));
         if (ignores.isNotEmpty) {
@@ -169,19 +168,16 @@ class _AccueilScreenState extends ConsumerState<AccueilScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    width: 64,
-                    height: 64,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryLight,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Icon(Icons.storefront_rounded,
-                        color: AppColors.primary, size: 32),
+                  Image.asset(
+                    AppIdentity.logoAsset,
+                    height: 72,
+                    semanticLabel: AppIdentity.nomApp,
                   ),
-                  const SizedBox(height: 20),
-                  Text('MaliStock Pro', style: AppTextStyles.h1, textAlign: TextAlign.center),
+                  const SizedBox(height: 6),
+                  Text('PRO',
+                      style: AppTextStyles.h2
+                          .copyWith(color: AppColors.primary, letterSpacing: 4),
+                      textAlign: TextAlign.center),
                   const SizedBox(height: 8),
                   Text(
                     'Créez un nouveau dossier ou ouvrez un dossier existant '
@@ -264,7 +260,8 @@ class _AccueilScreenState extends ConsumerState<AccueilScreen> {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Dossiers récents', style: AppTextStyles.bodyBold),
+                          Text('Dossiers récents',
+                              style: AppTextStyles.bodyBold),
                           const SizedBox(height: 10),
                           ...chemins.map((chemin) => Material(
                                 color: Colors.transparent,
@@ -272,8 +269,8 @@ class _AccueilScreenState extends ConsumerState<AccueilScreen> {
                                   borderRadius: BorderRadius.circular(10),
                                   onTap: _isBusy
                                       ? null
-                                      : () => _executer(() => ContainerActions
-                                          .ouvrir(context, ref,
+                                      : () => _executer(() =>
+                                          ContainerActions.ouvrir(context, ref,
                                               cheminPredefini: chemin)),
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(

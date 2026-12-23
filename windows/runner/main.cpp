@@ -12,7 +12,7 @@ namespace {
 // détecter qu'une instance de MaliStock Pro tourne déjà.
 constexpr wchar_t kMutexName[] =
     L"Global\\MaliStockPro_SingleInstance_F3BDCC0E-E93F-4725-A77B-063D747D85BC";
-constexpr wchar_t kWindowTitle[] = L"MaliStock Pro";
+constexpr wchar_t kWindowTitle[] = L"MaliBook Pro";
 // Nom de classe généré par le template Flutter — commun à toutes les
 // apps Flutter Windows, d'où le filtrage supplémentaire par titre de
 // fenêtre (kWindowTitle) dans FindWindowW pour ne cibler que MaliStock Pro.

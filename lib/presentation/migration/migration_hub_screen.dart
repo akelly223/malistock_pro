@@ -52,7 +52,7 @@ class MigrationHubScreen extends ConsumerWidget {
                               style: AppTextStyles.bodyBold),
                           const SizedBox(height: 4),
                           Text(
-                            'MaliStock Pro accepte les fichiers TXT, CSV et Excel (.xlsx) '
+                            'MaliBook Pro accepte les fichiers TXT, CSV et Excel (.xlsx) '
                             'exportés depuis Sage, Excel ou tout autre logiciel. '
                             'La détection des colonnes est automatique.',
                             style: AppTextStyles.caption,
@@ -110,7 +110,7 @@ class MigrationHubScreen extends ConsumerWidget {
               _ImportCard(
                 icon: Icons.download_rounded,
                 couleur: AppColors.success,
-                titre: 'Exporter les données MaliStock Pro',
+                titre: 'Exporter les données MaliBook Pro',
                 sousTitre:
                     'Sauvegarde complète de votre base de données (.zip)',
                 route: '/settings',

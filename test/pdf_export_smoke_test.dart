@@ -67,7 +67,7 @@ void main() {
     );
 
     const settings = AppSettingsEntity(
-      nomEntreprise: 'MaliStock Pro Test',
+      nomEntreprise: 'MaliBook Pro Test',
       nif: 'NIF-999',
       rccm: 'RCCM-999',
       adresse: 'Bamako',

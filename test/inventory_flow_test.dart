@@ -123,7 +123,7 @@ void main() {
     expect(inv.nbAvecEcart, 1); // ART1 en écart
 
     // ── PDF (déporté sur isolate via compute) ────────────────────────
-    const settings = AppSettingsEntity(nomEntreprise: 'MaliStock Pro Test');
+    const settings = AppSettingsEntity(nomEntreprise: 'MaliBook Pro Test');
     final pdfPath = await InventoryPdfService.generateAndSave(
         inventaire: inv, lignes: lignes, settings: settings);
     final pdfFile = File(pdfPath);

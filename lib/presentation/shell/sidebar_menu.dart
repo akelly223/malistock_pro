@@ -16,8 +16,7 @@ class _Entry {
   // Routes filles qui déclenchent le surlignage de cet item dans le sidebar.
   final List<String> subRoutes;
 
-  const _Entry(this.label, this.icon, this.route,
-      [this.subRoutes = const []]);
+  const _Entry(this.label, this.icon, this.route, [this.subRoutes = const []]);
 
   bool isActive(String current) {
     if (current.startsWith(route)) return true;
@@ -39,8 +38,13 @@ const _entries = <_Entry>[
   _Entry('Fournisseurs', Icons.storefront_rounded, '/suppliers'),
   _Entry('Stock', Icons.warehouse_rounded, '/stock-hub',
       ['/stock', '/alerts', '/stores', '/inventory']),
-  _Entry('Documents', Icons.folder_copy_rounded, '/documents',
-      ['/bons-commande', '/preparations-livraison', '/bons-livraison', '/bons-retour', '/avoirs']),
+  _Entry('Documents', Icons.folder_copy_rounded, '/documents', [
+    '/bons-commande',
+    '/preparations-livraison',
+    '/bons-livraison',
+    '/bons-retour',
+    '/avoirs'
+  ]),
   _Entry('Utilisateurs', Icons.manage_accounts_rounded, '/users'),
   _Entry('Paramètres', Icons.settings_rounded, '/settings'),
 ];
@@ -79,35 +83,20 @@ class SidebarMenu extends ConsumerWidget {
 
   Widget _buildHeader() => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: const Icon(Icons.storefront_rounded,
-                  color: Colors.white, size: 18),
+            // Logo noir teinté en blanc sur la barre latérale sombre.
+            Image.asset(
+              AppIdentity.logoAsset,
+              height: 30,
+              color: Colors.white,
+              colorBlendMode: BlendMode.srcIn,
+              semanticLabel: AppIdentity.nomApp,
             ),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('MaliStock Pro',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700)),
-                  Text('v${AppIdentity.version}',
-                      style:
-                          const TextStyle(color: Color(0xFF4D8C6F), fontSize: 10)),
-                ],
-              ),
-            ),
+            const SizedBox(height: 4),
+            const Text('Pro · v${AppIdentity.version}',
+                style: TextStyle(color: Color(0xFF4D8C6F), fontSize: 10)),
           ],
         ),
       );
@@ -228,8 +217,7 @@ class _NavButton extends StatelessWidget {
                   style: TextStyle(
                     color: actif ? Colors.white : AppColors.sidebarText,
                     fontSize: 12.5,
-                    fontWeight:
-                        actif ? FontWeight.w600 : FontWeight.w500,
+                    fontWeight: actif ? FontWeight.w600 : FontWeight.w500,
                   ),
                 ),
               ),

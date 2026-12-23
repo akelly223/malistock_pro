@@ -51,7 +51,7 @@ abstract final class ContainerActions {
     if (!context.mounted) return;
 
     final chemin = await FilePicker.platform.saveFile(
-      dialogTitle: 'Créer un nouveau dossier MaliStock Pro',
+      dialogTitle: 'Créer un nouveau dossier MaliBook Pro',
       fileName: 'MonEntreprise.mstk',
       allowedExtensions: ['mstk'],
     );
@@ -87,7 +87,7 @@ abstract final class ContainerActions {
       final resultat = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['mstk'],
-        dialogTitle: 'Ouvrir un dossier MaliStock Pro',
+        dialogTitle: 'Ouvrir un dossier MaliBook Pro',
       );
       chemin = resultat?.files.single.path;
     }
@@ -153,7 +153,7 @@ abstract final class ContainerActions {
       builder: (ctx) => AlertDialog(
         title: const Text('Récupérer les dernières opérations ?'),
         content: Text(
-          'MaliStock Pro s\'est arrêté brutalement (coupure de courant ?). '
+          'MaliBook Pro s\'est arrêté brutalement (coupure de courant ?). '
           'Des opérations faites jusqu\'au '
           '${DateFormatter.formatDateTime(derniere.date)} n\'avaient pas '
           'encore été enregistrées dans ce fichier.\n\n'

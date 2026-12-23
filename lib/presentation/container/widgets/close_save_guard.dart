@@ -154,7 +154,7 @@ class _CloseSaveGuardState extends ConsumerState<CloseSaveGuard>
           barrierDismissible: false,
           builder: (ctx) => AlertDialog(
             title: const Text('Des postes vendeurs sont connectés'),
-            content: Text('$noms\n\nSi vous fermez MaliStock Pro sur ce PC, '
+            content: Text('$noms\n\nSi vous fermez MaliBook Pro sur ce PC, '
                 'ils ne pourront plus vendre jusqu\'à sa réouverture.'),
             actions: [
               TextButton(

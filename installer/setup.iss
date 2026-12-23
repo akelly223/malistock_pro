@@ -1,16 +1,16 @@
 ; ============================================================
-; Script Inno Setup — MaliStock Pro
+; Script Inno Setup — MaliBook Pro (anciennement MaliStock Pro)
 ; ============================================================
 ; À compiler avec Inno Setup (https://jrsoftware.org/isinfo.php)
 ; sur une machine Windows, après avoir généré le build Flutter
 ; (voir installer/PROCEDURE_BUILD.md pour les étapes complètes).
 ;
 ; Ouvrir ce fichier dans Inno Setup Compiler, puis Build > Compile
-; (ou F9), produit dist\MaliStock Pro <version>.exe
+; (ou F9), produit dist\MaliBook Pro <version>.exe
 ; ============================================================
 
-#define MyAppName "MaliStock Pro"
-#define MyAppShortName "MaliStock Pro"
+#define MyAppName "MaliBook Pro"
+#define MyAppShortName "MaliBook Pro"
 ; Version lue dans pubspec.yaml (ligne "version: 3.8.0+9", sans le
 ; numéro après le +) : le nom du Setup.exe suit donc tout seul chaque
 ; changement de version, sans recopie à la main ici.
@@ -133,17 +133,23 @@ Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs c
 
 [Registry]
 ; Association du format de fichier .mstk : double-cliquer un fichier
-; .mstk lance MaliStock Pro avec son chemin en argument (voir
+; .mstk lance MaliBook Pro avec son chemin en argument (voir
 ; windows/runner/main.cpp). HKCR (racine de la fusion HKLM/HKCU) est
 ; cohérent avec PrivilegesRequired=admin ci-dessus.
 Root: HKCR; Subkey: "{#MyAppAssocExt}"; ValueType: string; ValueName: ""; \
     ValueData: "{#MyAppAssocKey}"; Flags: uninsdeletevalue
 Root: HKCR; Subkey: "{#MyAppAssocKey}"; ValueType: string; ValueName: ""; \
-    ValueData: "Dossier de données MaliStock Pro"; Flags: uninsdeletekey
+    ValueData: "Dossier de données MaliBook Pro"; Flags: uninsdeletekey
 Root: HKCR; Subkey: "{#MyAppAssocKey}\DefaultIcon"; ValueType: string; \
     ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"
 Root: HKCR; Subkey: "{#MyAppAssocKey}\shell\open\command"; ValueType: string; \
     ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
+
+[InstallDelete]
+; Raccourcis de l'ancien nom (MaliStock Pro) laissés par une version précédente.
+Type: files; Name: "{autodesktop}\MaliStock Pro.lnk"
+Type: files; Name: "{userstartup}\MaliStock Pro.lnk"
+Type: filesandordirs; Name: "{autoprograms}\MaliStock Pro"
 
 [Icons]
 ; Menu Démarrer (toujours créé).

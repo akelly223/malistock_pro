@@ -18,7 +18,7 @@ class MalistockProApp extends ConsumerWidget {
       child: RafraichissementReseau(
         child: NativeChannelListener(
         child: MaterialApp.router(
-          title: 'MaliStock Pro',
+          title: 'MaliBook Pro',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.theme,
           routerConfig: router,
