@@ -226,6 +226,12 @@ class ArticleRepositoryImpl implements ArticleRepository {
           'VALUES (?, ?, ?, ?, ?, ?)',
           [articleId, c.libelle, c.quantite, c.prixVente, c.codeBarres, i],
         );
+        // Un nom saisi librement rejoint le catalogue, pour être
+        // proposé dans les autres fiches.
+        await db.customStatement(
+          'INSERT OR IGNORE INTO types_conditionnement (libelle) VALUES (?)',
+          [c.libelle],
+        );
       }
     });
   }
@@ -383,4 +389,57 @@ class ArticleRepositoryImpl implements ArticleRepository {
   @override
   Future<int> createCategory(String nom) =>
       db.articlesDao.createCategory(CategoriesCompanion.insert(nom: nom));
+
+  @override
+  Future<List<TypeConditionnement>> getTypesConditionnement() async {
+    final rows = await db
+        .customSelect(
+          'SELECT id, libelle, quantite FROM types_conditionnement '
+          'ORDER BY libelle COLLATE NOCASE',
+        )
+        .get();
+    return [
+      for (final r in rows)
+        TypeConditionnement(
+          id: r.read<int>('id'),
+          libelle: r.read<String>('libelle'),
+          quantite: r.readNullable<double>('quantite'),
+        ),
+    ];
+  }
+
+  @override
+  Future<void> enregistrerTypeConditionnement(String libelle,
+      {double? quantite, int? id}) async {
+    final nom = libelle.trim();
+    if (nom.isEmpty) {
+      throw Exception('Donnez un nom au conditionnement.');
+    }
+    if (quantite != null && quantite <= 0) {
+      throw Exception('La contenance doit être supérieure à 0.');
+    }
+    final doublon = await db.customSelect(
+      'SELECT id FROM types_conditionnement '
+      'WHERE libelle = ? COLLATE NOCASE AND id <> ?',
+      variables: [Variable.withString(nom), Variable.withInt(id ?? -1)],
+    ).getSingleOrNull();
+    if (doublon != null) {
+      throw Exception('Le conditionnement « $nom » existe déjà.');
+    }
+    if (id == null) {
+      await db.customStatement(
+          'INSERT INTO types_conditionnement (libelle, quantite) '
+          'VALUES (?, ?)',
+          [nom, quantite]);
+    } else {
+      await db.customStatement(
+          'UPDATE types_conditionnement SET libelle = ?, quantite = ? '
+          'WHERE id = ?',
+          [nom, quantite, id]);
+    }
+  }
+
+  @override
+  Future<void> supprimerTypeConditionnement(int id) => db
+      .customStatement('DELETE FROM types_conditionnement WHERE id = ?', [id]);
 }

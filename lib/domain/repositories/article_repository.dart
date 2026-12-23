@@ -86,4 +86,16 @@ abstract class ArticleRepository {
   });
   Future<List<CategoryEntity>> getAllCategories();
   Future<int> createCategory(String nom);
+
+  /// Catalogue des conditionnements de la boutique (Carton, Paquet…).
+  Future<List<TypeConditionnement>> getTypesConditionnement();
+
+  /// Crée (ou met à jour, si le nom existe déjà) un conditionnement du
+  /// catalogue. [quantite] : contenance habituelle, facultative.
+  Future<void> enregistrerTypeConditionnement(String libelle,
+      {double? quantite, int? id});
+
+  /// Retire un conditionnement du catalogue. Les articles qui l'utilisent
+  /// déjà le gardent.
+  Future<void> supprimerTypeConditionnement(int id);
 }

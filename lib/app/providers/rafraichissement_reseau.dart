@@ -78,7 +78,7 @@ class _RafraichissementReseauState
     });
     final stock = touche(const {
       'articles', 'article_stocks', 'stock_movements', 'categories',
-      'article_conditionnements', //
+      'article_conditionnements', 'types_conditionnement', //
     });
 
     if (stock) {
@@ -86,6 +86,7 @@ class _RafraichissementReseauState
       ref.invalidate(filteredArticlesProvider);
       ref.invalidate(articlesRecentsProvider);
       ref.invalidate(conditionnementsArticleProvider);
+      ref.invalidate(typesConditionnementProvider);
 
       ref.invalidate(stockAlertsProvider);
       ref.invalidate(stockAlertsCountProvider);

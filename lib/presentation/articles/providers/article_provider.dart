@@ -56,3 +56,9 @@ final conditionnementsArticleProvider = FutureProvider.autoDispose
     .family<ConditionnementsArticle, int>((ref, articleId) {
   return ref.watch(articleRepositoryProvider).getConditionnements(articleId);
 });
+
+/// Catalogue des conditionnements de la boutique (Carton, Paquet…).
+final typesConditionnementProvider =
+    FutureProvider.autoDispose<List<TypeConditionnement>>((ref) {
+  return ref.watch(articleRepositoryProvider).getTypesConditionnement();
+});

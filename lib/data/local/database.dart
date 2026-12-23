@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/licence/licence_write_guard.dart';
+import '../../domain/entities/conditionnement.dart';
 
 import 'tables/users_table.dart';
 import 'tables/stores_table.dart';
@@ -113,7 +114,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(QueryExecutor executor) : super(executor);
 
   /// Aussi comparée entre le PC admin et les postes vendeurs.
-  static const versionSchema = 27;
+  static const versionSchema = 28;
 
   @override
   int get schemaVersion => versionSchema;
@@ -128,6 +129,7 @@ class AppDatabase extends _$AppDatabase {
           await _ajouterColonnesCoutRevient();
           await _creerTriggersPrixRevient();
           await _ajouterConditionnements();
+          await _ajouterTypesConditionnement();
           _log('onCreate terminé avec succès');
         },
         onUpgrade: (Migrator m, int from, int to) async {
@@ -503,6 +505,13 @@ class AppDatabase extends _$AppDatabase {
             await _ajouterConditionnements();
           }
 
+          if (from < 28) {
+            _log('Migration v28 : catalogue des conditionnements '
+                '(Carton, Paquet… créés par l\'utilisateur)');
+            await _ajouterConditionnements();
+            await _ajouterTypesConditionnement();
+          }
+
           _log('Migration v$from → v$to terminée avec succès');
         },
         beforeOpen: (details) async {
@@ -644,6 +653,27 @@ class AppDatabase extends _$AppDatabase {
   Future<void> _supprimerIndexSiPresent(String nomIndex) async {
     await customStatement('DROP INDEX IF EXISTS $nomIndex');
     _log('  index "$nomIndex" supprimé (ou déjà absent)');
+  }
+
+  /// Catalogue des conditionnements de la boutique (Carton, Paquet,
+  /// Ballot…), proposés dans chaque fiche article. Pré-rempli avec les
+  /// conditionnements courants et ceux déjà saisis sur les articles.
+  Future<void> _ajouterTypesConditionnement() async {
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS types_conditionnement (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        libelle TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        quantite REAL NULL CHECK (quantite IS NULL OR quantite > 0)
+      )''');
+    for (final libelle in conditionnementsSuggeres) {
+      await customStatement(
+          'INSERT OR IGNORE INTO types_conditionnement (libelle) VALUES (?)',
+          [libelle]);
+    }
+    await customStatement(
+        'INSERT OR IGNORE INTO types_conditionnement (libelle) '
+        'SELECT DISTINCT TRIM(libelle) FROM article_conditionnements '
+        "WHERE TRIM(libelle) <> ''");
   }
 
   /// Index sur les colonnes utilisées dans les jointures/filtres des

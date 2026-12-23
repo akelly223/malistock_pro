@@ -33,6 +33,23 @@ const conditionnementsSuggeres = [
   'Sac',
 ];
 
+/// Conditionnement du catalogue de la boutique (Carton, Ballot de 25…),
+/// créé une fois puis proposé dans toutes les fiches articles.
+class TypeConditionnement {
+  final int id;
+  final String libelle;
+
+  /// Contenance habituelle (en unités de base), pré-remplie dans la
+  /// fiche article ; null quand elle varie d'un article à l'autre.
+  final double? quantite;
+
+  const TypeConditionnement({
+    required this.id,
+    required this.libelle,
+    this.quantite,
+  });
+}
+
 class Conditionnement {
   final int? id;
 
