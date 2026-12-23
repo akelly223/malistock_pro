@@ -11,6 +11,7 @@ import '../../core/services/article_import_service.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/access_denied_view.dart';
 import '../../core/permissions/permissions.dart';
+import '../../domain/entities/conditionnement.dart';
 import '../../presentation/stores/providers/store_provider.dart';
 import 'providers/article_import_provider.dart';
 
@@ -98,6 +99,13 @@ class ArticleImportScreen extends ConsumerWidget {
                   const SizedBox(height: 8),
                   Text(
                     'Format attendu : Code | Famille | Désignation | Prix achat | Prix vente',
+                    style: AppTextStyles.caption,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Facultatif ensuite : Stock | Unité | Conditionnements\n'
+                    '(ex. Pièce | Demi-carton:25:1700|Carton:50:3250)',
                     style: AppTextStyles.caption,
                     textAlign: TextAlign.center,
                   ),
@@ -234,8 +242,21 @@ class ArticleImportScreen extends ConsumerWidget {
     );
   }
 
+  /// « Pièce · Carton 50 = 3 250 » pour l'aperçu.
+  static String _resumeLots(ArticleImportRow r) {
+    if (r.erreurConditionnements != null) return 'À corriger';
+    return [
+      if (r.unite != null) r.unite!,
+      for (final c in r.conditionnements)
+        '${c.libelle} ${formaterQuantite(c.quantite)} = '
+            '${_numFmt.format(c.prixVente)}',
+    ].join(' · ');
+  }
+
   Widget _buildPreviewTable(
       List<ArticleImportRow> rows, bool peutVoirPrixAchat) {
+    final avecLots =
+        rows.any((r) => r.aConditionnements || r.erreurConditionnements != null);
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -262,6 +283,10 @@ class ArticleImportScreen extends ConsumerWidget {
               const DataColumn(
                   label: Text('Prix vente', style: AppTextStyles.bodyBold),
                   numeric: true),
+              if (avecLots)
+                const DataColumn(
+                    label:
+                        Text('Unité / Lots', style: AppTextStyles.bodyBold)),
             ],
             rows: rows
                 .map((r) => DataRow(cells: [
@@ -285,6 +310,12 @@ class ArticleImportScreen extends ConsumerWidget {
                           style: const TextStyle(
                               fontWeight: FontWeight.w600,
                               color: AppColors.primary))),
+                      if (avecLots)
+                        DataCell(Text(_resumeLots(r),
+                            style: TextStyle(
+                                color: r.erreurConditionnements != null
+                                    ? AppColors.danger
+                                    : AppColors.textSecondary))),
                     ]))
                 .toList(),
           ),
