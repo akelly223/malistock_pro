@@ -27,7 +27,7 @@ final class MstkVersionFutureException extends MstkException {
 
   MstkVersionFutureException(this.versionFichier, this.versionSupportee)
       : super(
-          'Ce fichier a été créé par une version plus récente de MaliStock Pro '
+          'Ce fichier a été créé par une version plus récente de MaliBook Pro '
           '(format v$versionFichier, cette version ne lit que jusqu\'à v$versionSupportee). '
           'Mettez à jour l\'application.',
         );

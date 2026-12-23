@@ -33,7 +33,7 @@ class BackupResult {
 final class SauvegardeInvalideException extends MstkException {
   const SauvegardeInvalideException(
       [super.message =
-          'Ce fichier n\'est pas une sauvegarde MaliStock Pro valide.']);
+          'Ce fichier n\'est pas une sauvegarde MaliBook Pro valide.']);
 }
 
 /// Sauvegarde et restauration des données d'un fichier `.mstk` ouvert.

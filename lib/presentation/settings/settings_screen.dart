@@ -383,7 +383,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final fichier = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: [BackupService.extension, 'zip'],
-      dialogTitle: 'Sélectionner une sauvegarde MaliStock Pro',
+      dialogTitle: 'Sélectionner une sauvegarde MaliBook Pro',
     );
     final chemin = fichier?.files.single.path;
     if (chemin == null || !mounted) return;
@@ -916,7 +916,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           _CarteNavigation(
             icon: Icons.info_outline_rounded,
             couleur: AppColors.primary,
-            titre: 'À propos de MaliStock Pro',
+            titre: 'À propos de MaliBook Pro',
             sousTitre: 'Version, éditeur, licence, contact',
             onTap: () => context.push('/about'),
           ),

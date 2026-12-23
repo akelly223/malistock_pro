@@ -61,7 +61,7 @@ class StepColumnMapping extends ConsumerWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'MaliStock Pro a détecté ${headers.length} colonnes. '
+                  'MaliBook Pro a détecté ${headers.length} colonnes. '
                   'Vérifiez les associations ou corrigez-les.',
                   style: AppTextStyles.body,
                 ),
@@ -97,7 +97,7 @@ class StepColumnMapping extends ConsumerWidget {
                             style: AppTextStyles.bodyBold)),
                     Expanded(
                         flex: 3,
-                        child: Text('Champ MaliStock Pro',
+                        child: Text('Champ MaliBook Pro',
                             style: AppTextStyles.bodyBold)),
                     Expanded(
                         flex: 1,

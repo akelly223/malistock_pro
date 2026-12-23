@@ -341,7 +341,7 @@ class _SessionPoste {
       return {
         'erreur': 'Versions différentes : ce poste a la version '
             '${m['version']}, le PC admin la version ${AppIdentity.version}. '
-            'Installez la même version de MaliStock Pro partout.',
+            'Installez la même version de MaliBook Pro partout.',
       };
     }
     final ecart = DateTime.now()

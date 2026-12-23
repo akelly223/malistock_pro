@@ -166,4 +166,38 @@ void main() {
     expect(achat.totalFinal, closeTo(8400, 1e-6));
     expect(achat.toPrintableDocument().lignes.single.quantite, 3);
   });
+
+  test('catalogue : créer, modifier, supprimer un conditionnement', () async {
+    final depart = await articles.getTypesConditionnement();
+    expect(depart.map((t) => t.libelle), contains('Carton'));
+
+    await articles.enregistrerTypeConditionnement('  Colis ', quantite: 25);
+    var liste = await articles.getTypesConditionnement();
+    final colis = liste.firstWhere((t) => t.libelle == 'Colis');
+    expect(colis.quantite, 25);
+
+    expect(() => articles.enregistrerTypeConditionnement('colis'),
+        throwsA(isA<Exception>()));
+
+    await articles.enregistrerTypeConditionnement('Colis de 30',
+        quantite: 30, id: colis.id);
+    liste = await articles.getTypesConditionnement();
+    expect(liste.any((t) => t.libelle == 'Colis'), isFalse);
+    expect(liste.firstWhere((t) => t.id == colis.id).quantite, 30);
+
+    await articles.supprimerTypeConditionnement(colis.id);
+    liste = await articles.getTypesConditionnement();
+    expect(liste.any((t) => t.id == colis.id), isFalse);
+  });
+
+  test('un nom saisi dans une fiche article rejoint le catalogue', () async {
+    await articles.enregistrerConditionnements(
+      stylo,
+      const ConditionnementsArticle(liste: [
+        Conditionnement(libelle: 'Fardeau', quantite: 12, prixVente: 800),
+      ]),
+    );
+    final liste = await articles.getTypesConditionnement();
+    expect(liste.map((t) => t.libelle), contains('Fardeau'));
+  });
 }

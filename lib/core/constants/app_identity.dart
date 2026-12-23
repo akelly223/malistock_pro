@@ -12,9 +12,12 @@
 class AppIdentity {
   AppIdentity._();
 
-  static const String nomApp = 'MaliStock Pro';
-  static const String nomCourt = 'MaliStock Pro';
-  static const String version = '4.2.1';
+  static const String nomApp = 'MaliBook Pro';
+  static const String nomCourt = 'MaliBook Pro';
+  static const String version = '4.3.0';
+
+  /// Logo (noir sur fond transparent) affiché dans l'application.
+  static const String logoAsset = 'assets/images/logo_malibook.png';
   static const int schemaVersion = 19;
   static const String description =
       'Solution de gestion commerciale conçue pour les commerçants, '

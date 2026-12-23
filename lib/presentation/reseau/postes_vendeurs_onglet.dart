@@ -101,7 +101,7 @@ class _PostesVendeursOngletState extends ConsumerState<PostesVendeursOnglet> {
                 const Text(
                     '1. Créez un compte « Employé » par vendeur (menu '
                     'Utilisateurs).\n'
-                    '2. Installez la même version de MaliStock Pro sur le PC '
+                    '2. Installez la même version de MaliBook Pro sur le PC '
                     'vendeur.\n'
                     '3. Sur son écran d\'accueil, cliquez sur « Connecter ce '
                     'PC comme poste vendeur » et saisissez :'),

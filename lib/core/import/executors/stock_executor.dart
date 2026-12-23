@@ -86,7 +86,7 @@ class StockImportExecutor implements ImportExecutor {
           errors.add(ImportError(
             rowNumber: rowNum,
             identifier: code,
-            message: 'Article introuvable dans MaliStock Pro',
+            message: 'Article introuvable dans MaliBook Pro',
           ));
           continue;
         }

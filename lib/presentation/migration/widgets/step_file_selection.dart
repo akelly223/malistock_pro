@@ -56,7 +56,7 @@ class StepFileSelection extends ConsumerWidget {
                   const SizedBox(height: 8),
                   Text(
                     'Sélectionnez un fichier exporté depuis votre logiciel actuel.\n'
-                    'MaliStock Pro détecte automatiquement les colonnes.',
+                    'MaliBook Pro détecte automatiquement les colonnes.',
                     style: AppTextStyles.body
                         .copyWith(color: AppColors.textSecondary),
                     textAlign: TextAlign.center,

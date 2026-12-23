@@ -13,13 +13,13 @@ import '../../core/widgets/empty_state.dart';
 import '../../domain/entities/article.dart';
 import 'providers/article_provider.dart';
 import 'widgets/article_card.dart';
+import 'widgets/types_conditionnement_dialog.dart';
 
 class ArticlesListScreen extends ConsumerStatefulWidget {
   const ArticlesListScreen({super.key});
 
   @override
-  ConsumerState<ArticlesListScreen> createState() =>
-      _ArticlesListScreenState();
+  ConsumerState<ArticlesListScreen> createState() => _ArticlesListScreenState();
 }
 
 class _ArticlesListScreenState extends ConsumerState<ArticlesListScreen> {
@@ -34,7 +34,8 @@ class _ArticlesListScreenState extends ConsumerState<ArticlesListScreen> {
 
   /// Entrée dans la recherche (douchette) : ouvre directement la fiche de
   /// l'article scanné ; ISBN inconnu → propose de le créer.
-  Future<void> _onRechercheValidee(String saisie, bool peutGererCatalogue) async {
+  Future<void> _onRechercheValidee(
+      String saisie, bool peutGererCatalogue) async {
     final texte = saisie.trim();
     if (texte.isEmpty) return;
     final article =
@@ -48,16 +49,15 @@ class _ArticlesListScreenState extends ConsumerState<ArticlesListScreen> {
     if (!estCodeBarresProbable(texte)) return;
     final code = canoniserCodeBarres(texte)!;
     if (!peutGererCatalogue) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Aucun article avec le code-barres $code.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Aucun article avec le code-barres $code.')));
       return;
     }
     final creer = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Code-barres inconnu'),
-        content: Text(
-            'Aucun article ne correspond au code-barres $code.\n'
+        content: Text('Aucun article ne correspond au code-barres $code.\n'
             'Voulez-vous créer cet article ?'),
         actions: [
           TextButton(
@@ -94,8 +94,8 @@ class _ArticlesListScreenState extends ConsumerState<ArticlesListScreen> {
       final content = await CatalogExportService.articlesCsv(articles);
       await File(path).writeAsString(content, flush: true);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Liste enregistrée : $path')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Liste enregistrée : $path')));
       }
     } catch (e) {
       if (mounted) {
@@ -135,6 +135,15 @@ class _ArticlesListScreenState extends ConsumerState<ArticlesListScreen> {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: AppButton(
+                label: 'Conditionnements',
+                icon: Icons.inventory_2_outlined,
+                isOutlined: true,
+                onPressed: () => ouvrirTypesConditionnement(context),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: AppButton(
                 label: 'Importer',
                 icon: Icons.upload_file_rounded,
                 isOutlined: true,
@@ -161,7 +170,8 @@ class _ArticlesListScreenState extends ConsumerState<ArticlesListScreen> {
               controller: _rechercheController,
               autofocus: true,
               decoration: const InputDecoration(
-                hintText: 'Rechercher par nom, code ou ISBN (ou scannez le livre)...',
+                hintText:
+                    'Rechercher par nom, code ou ISBN (ou scannez le livre)...',
                 prefixIcon: Icon(Icons.search),
                 suffixIcon: Icon(Icons.qr_code_scanner_rounded),
               ),
@@ -177,7 +187,8 @@ class _ArticlesListScreenState extends ConsumerState<ArticlesListScreen> {
                   if (articles.isEmpty) {
                     return const EmptyState(
                       icon: Icons.inventory_2_outlined,
-                      message: 'Aucun article trouvé.\nAjoutez votre premier article pour commencer.',
+                      message:
+                          'Aucun article trouvé.\nAjoutez votre premier article pour commencer.',
                     );
                   }
                   return ListView.separated(
@@ -193,8 +204,7 @@ class _ArticlesListScreenState extends ConsumerState<ArticlesListScreen> {
                     },
                   );
                 },
-                loading: () =>
-                    const Center(child: CircularProgressIndicator()),
+                loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: Text('Erreur: $e')),
               ),
             ),

@@ -36,7 +36,7 @@ abstract final class CaissePdfService {
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(28),
       footer: (c) => pw.Text(
-          'Page ${c.pageNumber}/${c.pagesCount} - MaliStock Pro '
+          'Page ${c.pageNumber}/${c.pagesCount} - MaliBook Pro '
           '${AppIdentity.version}',
           style: const pw.TextStyle(fontSize: 8)),
       build: (_) => [

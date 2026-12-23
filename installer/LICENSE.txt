@@ -1,12 +1,12 @@
 ﻿CONTRAT DE LICENCE D'UTILISATION
 
-MaliStock Pro
+MaliBook Pro
 
 Copyright © MALI_CODE CENTER. Tous droits réservés.
 
 ---
 
-Merci d'avoir choisi MaliStock Pro, une solution conçue pour accompagner
+Merci d'avoir choisi MaliBook Pro, une solution conçue pour accompagner
 les commerçants, libraires, grossistes et détaillants dans la gestion
 quotidienne de leurs activités.
 
@@ -15,7 +15,7 @@ conditions suivantes :
 
 1. OBJET DE LA LICENCE
 
-Cette licence vous accorde un droit d'utilisation du logiciel MaliStock Pro
+Cette licence vous accorde un droit d'utilisation du logiciel MaliBook Pro
 pour les besoins internes de votre activité commerciale.
 
 Le logiciel permet notamment :
@@ -28,7 +28,7 @@ Le logiciel permet notamment :
 
 2. PROPRIÉTÉ INTELLECTUELLE
 
-Le logiciel MaliStock Pro est développé et édité par MALI_CODE CENTER.
+Le logiciel MaliBook Pro est développé et édité par MALI_CODE CENTER.
 Le logiciel, son interface, son code source, sa documentation, son logo
 et ses éléments graphiques sont protégés par les lois relatives à la
 propriété intellectuelle.
@@ -89,6 +89,6 @@ Développé avec fierté au Mali
 MALI_CODE CENTER
 Solutions numériques pour les entreprises africaines.
 
-Version : 4.2.1
+Version : 4.3.0
 
 Contact : mlcode223@gmail.com | +223 75 96 51 85

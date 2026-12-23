@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../domain/entities/conditionnement.dart';
+import '../providers/article_provider.dart';
+import 'types_conditionnement_dialog.dart';
 
 /// Fiche article : unité de base (Pièce, Ramette…) et lots vendus en gros
 /// (Carton de 50 à 3 250 F…), comme les conditionnements de Sage.
@@ -12,7 +15,7 @@ import '../../../domain/entities/conditionnement.dart';
 /// Chaque modification remonte par [onChanged]. Les lignes entièrement
 /// vides sont ignorées ; une ligne incomplète est refusée à
 /// l'enregistrement par le repository, avec un message clair.
-class ConditionnementsEditor extends StatefulWidget {
+class ConditionnementsEditor extends ConsumerStatefulWidget {
   final ConditionnementsArticle initial;
   final ValueChanged<ConditionnementsArticle> onChanged;
   final bool readOnly;
@@ -30,7 +33,8 @@ class ConditionnementsEditor extends StatefulWidget {
   });
 
   @override
-  State<ConditionnementsEditor> createState() => _ConditionnementsEditorState();
+  ConsumerState<ConditionnementsEditor> createState() =>
+      _ConditionnementsEditorState();
 }
 
 class _Ligne {
@@ -69,7 +73,8 @@ class _Ligne {
   }
 }
 
-class _ConditionnementsEditorState extends State<ConditionnementsEditor> {
+class _ConditionnementsEditorState
+    extends ConsumerState<ConditionnementsEditor> {
   late final _unite = TextEditingController(text: widget.initial.unite);
   late final List<_Ligne> _lignes = [
     for (final c in widget.initial.liste) _Ligne(c),
@@ -149,10 +154,21 @@ class _ConditionnementsEditorState extends State<ConditionnementsEditor> {
           ],
           if (!ro) ...[
             const SizedBox(height: 6),
-            TextButton.icon(
-              onPressed: _ajouter,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Ajouter un conditionnement (carton, paquet…)'),
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  onPressed: _ajouter,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text(
+                      'Ajouter un conditionnement (carton, paquet…)'),
+                ),
+                TextButton.icon(
+                  onPressed: () => ouvrirTypesConditionnement(context),
+                  icon: const Icon(Icons.tune_rounded, size: 18),
+                  label: const Text('Créer / gérer les conditionnements'),
+                ),
+              ],
             ),
           ],
         ],
@@ -174,6 +190,12 @@ class _ConditionnementsEditorState extends State<ConditionnementsEditor> {
       }
     }
     final nombres = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
+    final catalogue = ref.watch(typesConditionnementProvider).valueOrNull ??
+        [
+          for (var j = 0; j < conditionnementsSuggeres.length; j++)
+            TypeConditionnement(
+                id: -1 - j, libelle: conditionnementsSuggeres[j]),
+        ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -184,10 +206,20 @@ class _ConditionnementsEditorState extends State<ConditionnementsEditor> {
               flex: 3,
               child: _Suggestions(
                 controller: l.libelle,
-                suggestions: conditionnementsSuggeres,
+                suggestions: [for (final t in catalogue) t.libelle],
                 label: 'Conditionnement',
                 enabled: !ro,
                 onChanged: (_) => _signaler(),
+                onSelected: (nom) {
+                  // Contenance habituelle du catalogue, si rien n'est saisi.
+                  final type =
+                      catalogue.where((t) => t.libelle == nom).firstOrNull;
+                  if (type?.quantite != null &&
+                      l.quantite.text.trim().isEmpty) {
+                    l.quantite.text = formaterQuantite(type!.quantite!);
+                  }
+                  _signaler();
+                },
               ),
             ),
             const SizedBox(width: 8),
@@ -245,6 +277,7 @@ class _Suggestions extends StatefulWidget {
   final String label;
   final bool enabled;
   final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onSelected;
 
   const _Suggestions({
     required this.controller,
@@ -252,6 +285,7 @@ class _Suggestions extends StatefulWidget {
     required this.label,
     required this.enabled,
     required this.onChanged,
+    this.onSelected,
   });
 
   @override
@@ -276,7 +310,7 @@ class _SuggestionsState extends State<_Suggestions> {
         final q = v.text.trim().toLowerCase();
         return widget.suggestions.where((s) => s.toLowerCase().startsWith(q));
       },
-      onSelected: widget.onChanged,
+      onSelected: widget.onSelected ?? widget.onChanged,
       fieldViewBuilder: (context, ctrl, focus, _) => TextField(
         controller: ctrl,
         focusNode: focus,
