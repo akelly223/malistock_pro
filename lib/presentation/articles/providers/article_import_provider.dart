@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers/repository_providers.dart';
 import '../../../core/services/article_import_service.dart';
+import 'article_provider.dart';
 
 class ArticleImportState {
   final List<ArticleImportRow> parsedRows;
@@ -166,6 +167,7 @@ class ArticleImportNotifier extends Notifier<ArticleImportState> {
         },
       );
 
+      ref.invalidate(conditionnementsArticleProvider);
       state = state.copyWith(
         isImporting: false,
         importProgress: 1.0,

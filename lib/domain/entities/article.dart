@@ -77,13 +77,15 @@ class ArticleEntity {
     double? prixVente,
     double? stockMinimum,
     String? codeBarres,
+    int? categorieId,
   }) =>
       ArticleEntity(
         id: id,
         code: code ?? this.code,
         nom: nom ?? this.nom,
-        categorieId: categorieId,
-        categorieNom: categorieNom,
+        categorieId: categorieId ?? this.categorieId,
+        // Nom de l'ancienne catégorie : faux si elle change.
+        categorieNom: categorieId == null ? categorieNom : null,
         prixAchat: prixAchat ?? this.prixAchat,
         prixVente: prixVente ?? this.prixVente,
         stockMinimum: stockMinimum ?? this.stockMinimum,
