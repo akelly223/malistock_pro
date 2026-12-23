@@ -1,5 +1,6 @@
 import '../entities/article.dart';
 import '../entities/category.dart';
+import '../entities/conditionnement.dart';
 
 /// Résultat d'une tentative de suppression d'article, permettant à
 /// l'UI d'afficher le bon message selon ce qui a réellement eu lieu.
@@ -34,6 +35,15 @@ abstract class ArticleRepository {
   /// Entrée) : code-barres/ISBN d'abord, puis code article exact. Null si
   /// rien ne correspond.
   Future<ArticleEntity?> trouverParScan(String saisie);
+
+  /// Unité de base et conditionnements (carton, paquet…) de l'article.
+  Future<ConditionnementsArticle> getConditionnements(int articleId);
+
+  /// Remplace l'unité de base et les conditionnements de l'article. Lève
+  /// [CodeBarresDejaUtiliseException] si le code-barres d'un lot est déjà
+  /// porté par un article ou un autre lot.
+  Future<void> enregistrerConditionnements(
+      int articleId, ConditionnementsArticle conditionnements);
   Future<List<ArticleEntity>> searchArticles(String query);
   Future<List<ArticleEntity>> getLowStockArticles();
 

@@ -68,11 +68,52 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     return total < 0 ? 0 : total;
   }
 
+  /// Lots achetés (colonnes hors schéma Drift, v27) : ligneId → (libellé,
+  /// facteur), pour les seules lignes achetées par lot.
+  Future<Map<int, (String, double)>> _lots(int purchaseId) async {
+    final rows = await db.customSelect(
+      'SELECT id, conditionnement, facteur_conditionnement FROM purchase_items '
+      'WHERE purchase_id = ? AND conditionnement IS NOT NULL',
+      variables: [Variable.withInt(purchaseId)],
+    ).get();
+    return {
+      for (final r in rows)
+        r.read<int>('id'): (
+          r.read<String>('conditionnement'),
+          r.readNullable<double>('facteur_conditionnement') ?? 1,
+        ),
+    };
+  }
+
+  /// Note le lot des lignes [items] de l'achat, insérées dans cet ordre.
+  Future<void> _enregistrerLots(
+      int purchaseId, List<PurchaseCartItemInput> items) async {
+    if (!items.any((i) => i.estParLot)) return;
+    final ids = await db.customSelect(
+      'SELECT id FROM purchase_items WHERE purchase_id = ? ORDER BY id',
+      variables: [Variable.withInt(purchaseId)],
+    ).get();
+    for (var i = 0; i < items.length && i < ids.length; i++) {
+      if (!items[i].estParLot) continue;
+      await db.customStatement(
+        'UPDATE purchase_items SET conditionnement = ?, '
+        'facteur_conditionnement = ? WHERE id = ?',
+        [
+          items[i].conditionnement,
+          items[i].facteurConditionnement,
+          ids[i].read<int>('id'),
+        ],
+      );
+    }
+  }
+
   Future<PurchaseEntity> _toEntity(Purchase purchase) async {
     final itemRows = await db.purchasesDao.getItemsForPurchase(purchase.id);
+    final lots = await _lots(purchase.id);
     final items = <PurchaseItemEntity>[];
     for (final it in itemRows) {
       final article = await db.articlesDao.getArticleById(it.articleId);
+      final lot = lots[it.id];
       items.add(PurchaseItemEntity(
         id: it.id,
         purchaseId: it.purchaseId,
@@ -81,6 +122,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         quantite: it.quantite,
         prixAchatUnitaire: it.prixAchatUnitaire,
         totalLigne: it.totalLigne,
+        conditionnement: lot?.$1,
+        facteurConditionnement: lot?.$2 ?? 1,
       ));
     }
     final supplier = await db.suppliersDao.getSupplierById(purchase.supplierId);
@@ -202,6 +245,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 ))
             .toList(),
       );
+      await _enregistrerLots(purchaseId, items);
 
       // Un bon de commande n'impacte pas encore le stock : ça n'aura
       // lieu qu'à la réception (voir receptionnerCommande).
@@ -355,6 +399,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 ))
             .toList(),
       );
+      await _enregistrerLots(purchaseId, items);
 
       // ÉTAPE 3 : Application des nouvelles entrées de stock.
       if (!impacteStock) return;

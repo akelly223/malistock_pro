@@ -39,7 +39,9 @@ String _titreEcran(DocumentType type) => switch (type) {
     };
 
 String _labelBoutonCreation(DocumentType type) => switch (type) {
-      DocumentType.facture || DocumentType.factureComptabilisee => 'Nouvelle vente',
+      DocumentType.facture ||
+      DocumentType.factureComptabilisee =>
+        'Nouvelle vente',
       DocumentType.proforma => 'Nouveau proforma',
       DocumentType.bonCommande => 'Nouveau bon',
       DocumentType.preparationLivraison => 'Nouvelle préparation',
@@ -88,13 +90,14 @@ class DocumentsListScreen extends ConsumerWidget {
     final utilisateur = ref.watch(sessionProvider);
     // Un employé ne voit que les documents dont il est l'auteur — son
     // "historique de ventes" personnel. Un admin voit tout.
-    final docsAsync = _provider(ref).whenData((docs) =>
-        (utilisateur?.estAdmin ?? false)
-            ? docs
-            : docs
-                .where((d) => Permissions.peutModifierDocument(
-                    utilisateur, d.createdById))
-                .toList());
+    final docsAsync = _provider(ref).whenData((docs) => (utilisateur
+                ?.estAdmin ??
+            false)
+        ? docs
+        : docs
+            .where((d) =>
+                Permissions.peutModifierDocument(utilisateur, d.createdById))
+            .toList());
     final prefix = routePrefixPourType(type);
 
     return Scaffold(
@@ -118,8 +121,7 @@ class DocumentsListScreen extends ConsumerWidget {
             if (docs.isEmpty) {
               return EmptyState(
                 icon: _icone(type),
-                message:
-                    'Aucun ${type.libelle.toLowerCase()} pour l\'instant.',
+                message: 'Aucun ${type.libelle.toLowerCase()} pour l\'instant.',
               );
             }
             return ListView.separated(
@@ -130,7 +132,13 @@ class DocumentsListScreen extends ConsumerWidget {
                 return _DocumentCard(
                   doc: doc,
                   icone: _icone(type),
-                  onTap: () => context.push('$prefix/${doc.id}'),
+                  // Comme Sage : une vente encore modifiable s'ouvre
+                  // directement en saisie ; les autres sur leur fiche.
+                  onTap: () => context.push(doc.estVenteModifiable &&
+                          Permissions.peutModifierDocument(
+                              utilisateur, doc.createdById)
+                      ? '$prefix/${doc.id}/edit'
+                      : '$prefix/${doc.id}'),
                 );
               },
             );

@@ -7,6 +7,14 @@ class PurchaseItemEntity {
   final double prixAchatUnitaire;
   final double totalLigne;
 
+  /// Lot acheté (« Carton »), null = unité de base ; [quantite] et
+  /// [prixAchatUnitaire] restent en unités de base.
+  final String? conditionnement;
+  final double facteurConditionnement;
+
+  double get quantiteSaisie => quantite / facteurConditionnement;
+  double get prixSaisi => prixAchatUnitaire * facteurConditionnement;
+
   const PurchaseItemEntity({
     required this.id,
     required this.purchaseId,
@@ -15,6 +23,8 @@ class PurchaseItemEntity {
     required this.quantite,
     required this.prixAchatUnitaire,
     required this.totalLigne,
+    this.conditionnement,
+    this.facteurConditionnement = 1,
   });
 }
 

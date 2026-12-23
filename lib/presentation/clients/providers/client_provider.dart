@@ -4,7 +4,8 @@ import '../../../domain/entities/client.dart';
 import '../../../domain/entities/invoice.dart';
 import '../../../domain/entities/payment.dart';
 
-final clientSearchQueryProvider = StateProvider.autoDispose<String>((ref) => '');
+final clientSearchQueryProvider =
+    StateProvider.autoDispose<String>((ref) => '');
 
 final filteredClientsProvider =
     FutureProvider.autoDispose<List<ClientEntity>>((ref) async {
@@ -20,14 +21,21 @@ final clientByIdProvider =
   return repo.getClientById(id);
 });
 
-final clientHistoriqueAchatsProvider =
-    FutureProvider.autoDispose.family<List<InvoiceEntity>, int>((ref, id) async {
+final clientHistoriqueAchatsProvider = FutureProvider.autoDispose
+    .family<List<InvoiceEntity>, int>((ref, id) async {
   final repo = ref.watch(clientRepositoryProvider);
   return repo.getHistoriqueAchats(id);
 });
 
-final clientHistoriquePaiementsProvider =
-    FutureProvider.autoDispose.family<List<PaymentEntity>, int>((ref, id) async {
+final clientHistoriquePaiementsProvider = FutureProvider.autoDispose
+    .family<List<PaymentEntity>, int>((ref, id) async {
   final repo = ref.watch(clientRepositoryProvider);
   return repo.getHistoriquePaiements(id);
+});
+
+/// Tous les clients, sans le filtre de l'écran Clients : alimente la
+/// recherche de client des pièces (factures, devis…).
+final tousClientsProvider =
+    FutureProvider.autoDispose<List<ClientEntity>>((ref) async {
+  return ref.watch(clientRepositoryProvider).getAllClients();
 });

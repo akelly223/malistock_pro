@@ -7,6 +7,7 @@ import '../../domain/entities/client.dart';
 import '../../domain/entities/store.dart';
 import '../../presentation/clients/providers/client_provider.dart';
 import '../../presentation/stores/providers/store_provider.dart';
+import 'tiers_search_field.dart';
 
 /// En-tête d'un formulaire de pièce commerciale :
 /// client, magasin, date, référence externe, conditions de règlement.
@@ -25,7 +26,7 @@ class DocumentHeaderForm extends ConsumerWidget {
   final bool showConditions;
   final bool readOnly;
 
-  final ValueChanged<int?>? onClientChanged;
+  final void Function(int? id, String? nom)? onClientChanged;
   final ValueChanged<int>? onStoreChanged;
   final ValueChanged<DateTime>? onDateChanged;
   final ValueChanged<String?>? onReferenceChanged;
@@ -52,11 +53,11 @@ class DocumentHeaderForm extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final clientsAsync = ref.watch(filteredClientsProvider);
+    final clientsAsync = ref.watch(tousClientsProvider);
     final storesAsync = ref.watch(storesListProvider);
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
@@ -74,6 +75,7 @@ class DocumentHeaderForm extends ConsumerWidget {
                 child: _ClientDropdown(
                   clientsAsync: clientsAsync,
                   selectedId: clientId,
+                  selectedNom: clientNom,
                   readOnly: readOnly,
                   onChanged: onClientChanged,
                 ),
@@ -134,12 +136,14 @@ class DocumentHeaderForm extends ConsumerWidget {
 class _ClientDropdown extends StatelessWidget {
   final AsyncValue<List<ClientEntity>> clientsAsync;
   final int? selectedId;
+  final String? selectedNom;
   final bool readOnly;
-  final ValueChanged<int?>? onChanged;
+  final void Function(int? id, String? nom)? onChanged;
 
   const _ClientDropdown({
     required this.clientsAsync,
     required this.selectedId,
+    required this.selectedNom,
     required this.readOnly,
     required this.onChanged,
   });
@@ -150,30 +154,17 @@ class _ClientDropdown extends StatelessWidget {
       loading: () => const LinearProgressIndicator(),
       error: (e, _) =>
           Text('Erreur clients', style: TextStyle(color: AppColors.danger)),
-      data: (clients) => DropdownButtonFormField<int?>(
-        value: selectedId,
-        isExpanded: true,
-        decoration: const InputDecoration(
-          labelText: 'Client',
-          prefixIcon: Icon(Icons.person_outline, size: 20),
-          prefixIconConstraints: BoxConstraints(minWidth: 40, minHeight: 36),
-          isDense: true,
-          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        ),
-        items: [
-          const DropdownMenuItem<int?>(
-            value: null,
-            child: Text('— Vente comptoir —',
-                style: TextStyle(color: AppColors.textSecondary)),
-          ),
-          ...clients
-              .map((c) => DropdownMenuItem<int?>(
-                    value: c.id,
-                    child: Text(c.nom),
-                  ))
-              .toList(),
+      data: (clients) => TiersSearchField(
+        label: 'Client',
+        libelleAucun: 'Vente comptoir',
+        selectedId: selectedId,
+        selectedNom: selectedNom,
+        readOnly: readOnly,
+        options: [
+          for (final c in clients)
+            TiersOption(id: c.id, nom: c.nom, telephone: c.telephone),
         ],
-        onChanged: readOnly ? null : (v) => onChanged?.call(v),
+        onChanged: (o) => onChanged?.call(o?.id, o?.nom),
       ),
     );
   }
@@ -206,12 +197,16 @@ class _StoreDropdown extends StatelessWidget {
           prefixIcon: Icon(Icons.store_outlined, size: 20),
           prefixIconConstraints: BoxConstraints(minWidth: 40, minHeight: 36),
           isDense: true,
-          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 9),
         ),
         items: stores
             .map((s) => DropdownMenuItem(value: s.id, child: Text(s.nom)))
             .toList(),
-        onChanged: readOnly ? null : (v) { if (v != null) onChanged?.call(v); },
+        onChanged: readOnly || onChanged == null
+            ? null
+            : (v) {
+                if (v != null) onChanged?.call(v);
+              },
       ),
     );
   }
@@ -242,7 +237,7 @@ class _DateField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: readOnly ? null : () => _pick(context),
+      onTap: readOnly || onChanged == null ? null : () => _pick(context),
       borderRadius: BorderRadius.circular(8),
       child: InputDecorator(
         decoration: const InputDecoration(
@@ -250,7 +245,7 @@ class _DateField extends StatelessWidget {
           prefixIcon: Icon(Icons.calendar_today_outlined, size: 18),
           prefixIconConstraints: BoxConstraints(minWidth: 40, minHeight: 36),
           isDense: true,
-          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 9),
         ),
         child: Text(DateFormatter.formatDate(date), style: AppTextStyles.body),
       ),

@@ -32,6 +32,12 @@ class DocumentInput {
 }
 
 /// Données d'une ligne de pièce commerciale.
+///
+/// [quantite] et [prixUnitaireHt] sont TOUJOURS exprimés dans l'unité de
+/// base de l'article (c'est ce qui sort du stock). Une ligne vendue par
+/// lot (2 cartons de 50 à 3 250 F) est enregistrée comme 100 unités à
+/// 65 F, avec [conditionnement] = « Carton » et [facteurConditionnement]
+/// = 50 pour la réafficher et l'imprimer « 2 Carton à 3 250 ».
 class DocumentLigneInput {
   final int articleId;
   final String articleCode;
@@ -42,6 +48,12 @@ class DocumentLigneInput {
   final double remiseLignePct;
   final String? notesLigne;
 
+  /// Lot choisi (« Carton »…), null = vente à l'unité de base.
+  final String? conditionnement;
+
+  /// Unités de base par lot (1 = vente à l'unité).
+  final double facteurConditionnement;
+
   const DocumentLigneInput({
     required this.articleId,
     required this.articleCode,
@@ -51,7 +63,48 @@ class DocumentLigneInput {
     required this.tauxTva,
     this.remiseLignePct = 0,
     this.notesLigne,
+    this.conditionnement,
+    this.facteurConditionnement = 1,
   });
+
+  /// Vendue par lot (carton, paquet…) plutôt qu'à l'unité de base.
+  bool get estParLot => conditionnement != null;
+
+  /// Quantité telle que saisie : nombre de lots (2 cartons).
+  double get quantiteSaisie => quantite / facteurConditionnement;
+
+  /// Prix tel que saisi : prix d'un lot (3 250 F le carton).
+  double get prixSaisi => prixUnitaireHt * facteurConditionnement;
+
+  /// Change de conditionnement en gardant le nombre de lots saisi :
+  /// 2 Pièce → 2 Carton. [prixLot] = prix du nouveau lot.
+  DocumentLigneInput avecConditionnement(
+    String? libelle,
+    double facteur, {
+    required double prixLot,
+  }) {
+    final f = libelle == null ? 1.0 : facteur;
+    return DocumentLigneInput(
+      articleId: articleId,
+      articleCode: articleCode,
+      articleNom: articleNom,
+      quantite: quantiteSaisie * f,
+      prixUnitaireHt: prixLot / f,
+      tauxTva: tauxTva,
+      remiseLignePct: remiseLignePct,
+      notesLigne: notesLigne,
+      conditionnement: libelle,
+      facteurConditionnement: f,
+    );
+  }
+
+  /// Nouvelle saisie (nombre de lots, prix d'un lot) convertie en unités
+  /// de base.
+  DocumentLigneInput avecSaisie({double? lots, double? prixLot}) => copyWith(
+        quantite: lots == null ? null : lots * facteurConditionnement,
+        prixUnitaireHt:
+            prixLot == null ? null : prixLot / facteurConditionnement,
+      );
 
   DocumentLigneInput copyWith({
     int? articleId,
@@ -72,6 +125,8 @@ class DocumentLigneInput {
         tauxTva: tauxTva ?? this.tauxTva,
         remiseLignePct: remiseLignePct ?? this.remiseLignePct,
         notesLigne: notesLigne ?? this.notesLigne,
+        conditionnement: conditionnement,
+        facteurConditionnement: facteurConditionnement,
       );
 }
 

@@ -13,6 +13,7 @@ import '../../core/widgets/access_denied_view.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/constants/db_constants.dart';
+import '../../domain/entities/conditionnement.dart';
 import '../../core/services/pdf_document_service.dart';
 import '../../core/services/purchase_printable_mapper.dart';
 import '../settings/providers/settings_provider.dart';
@@ -298,7 +299,11 @@ class _PurchaseDetailScreenState extends ConsumerState<PurchaseDetailScreen> {
                                 ),
                                 Expanded(
                                   child: Text(
-                                    '${item.quantite.toStringAsFixed(0)} x ${CurrencyFormatter.formatSansDevise(item.prixAchatUnitaire)}',
+                                    item.conditionnement == null
+                                        ? '${formaterQuantite(item.quantite)} x ${CurrencyFormatter.formatSansDevise(item.prixAchatUnitaire)}'
+                                        : '${formaterQuantite(item.quantiteSaisie)} ${item.conditionnement} '
+                                            '(${formaterQuantite(item.facteurConditionnement)}) x '
+                                            '${CurrencyFormatter.formatSansDevise(item.prixSaisi)}',
                                     style: AppTextStyles.caption,
                                     textAlign: TextAlign.center,
                                   ),
@@ -360,8 +365,8 @@ class _TotalLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = (isBold ? AppTextStyles.h3 : AppTextStyles.body)
-        .copyWith(color: color);
+    final style =
+        (isBold ? AppTextStyles.h3 : AppTextStyles.body).copyWith(color: color);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers/repository_providers.dart';
 import '../../../domain/entities/article.dart';
 import '../../../domain/entities/category.dart';
+import '../../../domain/entities/conditionnement.dart';
 
 final articlesListProvider =
     FutureProvider.autoDispose<List<ArticleEntity>>((ref) async {
@@ -16,7 +17,8 @@ final categoriesListProvider =
 });
 
 /// Recherche en direct pour la barre de recherche de la liste.
-final articleSearchQueryProvider = StateProvider.autoDispose<String>((ref) => '');
+final articleSearchQueryProvider =
+    StateProvider.autoDispose<String>((ref) => '');
 
 final filteredArticlesProvider =
     FutureProvider.autoDispose<List<ArticleEntity>>((ref) async {
@@ -48,3 +50,9 @@ final articlesRecentsProvider =
     return repo.getArticlesRecents(storeId);
   },
 );
+
+/// Unité de base et conditionnements (carton, paquet…) d'un article.
+final conditionnementsArticleProvider = FutureProvider.autoDispose
+    .family<ConditionnementsArticle, int>((ref, articleId) {
+  return ref.watch(articleRepositoryProvider).getConditionnements(articleId);
+});

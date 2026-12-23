@@ -5,6 +5,8 @@ import '../local/tables/categories_table.dart';
 import '../../core/utils/barcode_utils.dart';
 import '../../domain/entities/article.dart';
 import '../../domain/entities/category.dart';
+import '../../domain/entities/conditionnement.dart';
+
 import '../../domain/repositories/article_repository.dart';
 
 class ArticleRepositoryImpl implements ArticleRepository {
@@ -125,10 +127,107 @@ class ArticleRepositoryImpl implements ArticleRepository {
     final code = saisie.trim();
     final codeBarres = canoniserCodeBarres(code);
     if (codeBarres == null) return null;
+    // Code-barres d'un lot (carton…) : l'article, dans ce lot.
+    final lot = await db.customSelect(
+      'SELECT * FROM article_conditionnements WHERE code_barres = ?',
+      variables: [Variable.withString(codeBarres)],
+    ).getSingleOrNull();
+    if (lot != null) {
+      final article =
+          await db.articlesDao.getArticleById(lot.read<int>('article_id'));
+      if (article != null && article.actif) {
+        return (await _toEntity(article)).scanneDans(_lireConditionnement(lot));
+      }
+    }
     final a =
         await db.articlesDao.trouverParScan(codeBarres: codeBarres, code: code);
     if (a == null) return null;
     return _toEntity(a);
+  }
+
+  Conditionnement _lireConditionnement(QueryRow r) => Conditionnement(
+        id: r.read<int>('id'),
+        libelle: r.read<String>('libelle'),
+        quantite: r.read<double>('quantite'),
+        prixVente: r.read<double>('prix_vente'),
+        codeBarres: r.readNullable<String>('code_barres'),
+      );
+
+  @override
+  Future<ConditionnementsArticle> getConditionnements(int articleId) async {
+    final unite = await db.customSelect(
+      'SELECT unite, prix_vente FROM articles WHERE id = ?',
+      variables: [Variable.withInt(articleId)],
+    ).getSingleOrNull();
+    final lots = await db.customSelect(
+      'SELECT * FROM article_conditionnements WHERE article_id = ? '
+      'ORDER BY quantite, position',
+      variables: [Variable.withInt(articleId)],
+    ).get();
+    final u = unite?.readNullable<String>('unite')?.trim();
+    return ConditionnementsArticle(
+      unite: u == null || u.isEmpty ? uniteParDefaut : u,
+      liste: lots.map(_lireConditionnement).toList(),
+      prixUnite: unite?.readNullable<double>('prix_vente'),
+    );
+  }
+
+  @override
+  Future<void> enregistrerConditionnements(
+      int articleId, ConditionnementsArticle conditionnements) async {
+    final lots = [
+      for (final c in conditionnements.liste)
+        Conditionnement(
+          libelle: c.libelle.trim(),
+          quantite: c.quantite,
+          prixVente: c.prixVente,
+          codeBarres:
+              c.codeBarres == null ? null : canoniserCodeBarres(c.codeBarres!),
+        ),
+    ];
+    final codes = <String>{};
+    for (final c in lots) {
+      if (c.libelle.isEmpty) {
+        throw Exception('Donnez un nom à chaque conditionnement.');
+      }
+      if (c.quantite <= 0) {
+        throw Exception('« ${c.libelle} » doit contenir au moins une unité.');
+      }
+      final code = c.codeBarres;
+      if (code == null) continue;
+      if (!codes.add(code)) {
+        throw Exception('Le code-barres $code est saisi deux fois.');
+      }
+      final article = await db.articlesDao.getArticleByCodeBarres(code);
+      if (article != null) {
+        throw CodeBarresDejaUtiliseException(code, article.nom);
+      }
+      final autre = await db.customSelect(
+        'SELECT a.nom FROM article_conditionnements c '
+        'JOIN articles a ON a.id = c.article_id '
+        'WHERE c.code_barres = ? AND c.article_id <> ?',
+        variables: [Variable.withString(code), Variable.withInt(articleId)],
+      ).getSingleOrNull();
+      if (autre != null) {
+        throw CodeBarresDejaUtiliseException(code, autre.read<String>('nom'));
+      }
+    }
+    await db.transaction(() async {
+      await db.customStatement('UPDATE articles SET unite = ? WHERE id = ?',
+          [conditionnements.unite.trim(), articleId]);
+      await db.customStatement(
+          'DELETE FROM article_conditionnements WHERE article_id = ?',
+          [articleId]);
+      for (var i = 0; i < lots.length; i++) {
+        final c = lots[i];
+        await db.customStatement(
+          'INSERT INTO article_conditionnements '
+          '(article_id, libelle, quantite, prix_vente, code_barres, position) '
+          'VALUES (?, ?, ?, ?, ?, ?)',
+          [articleId, c.libelle, c.quantite, c.prixVente, c.codeBarres, i],
+        );
+      }
+    });
   }
 
   /// Vérifie que [codeBarres] (canonique) n'est porté par aucun autre
@@ -140,6 +239,14 @@ class ArticleRepositoryImpl implements ArticleRepository {
     final existant = await db.articlesDao.getArticleByCodeBarres(codeBarres);
     if (existant != null && existant.id != articleId) {
       throw CodeBarresDejaUtiliseException(codeBarres, existant.nom);
+    }
+    final lot = await db.customSelect(
+      'SELECT a.nom FROM article_conditionnements c '
+      'JOIN articles a ON a.id = c.article_id WHERE c.code_barres = ?',
+      variables: [Variable.withString(codeBarres)],
+    ).getSingleOrNull();
+    if (lot != null) {
+      throw CodeBarresDejaUtiliseException(codeBarres, lot.read<String>('nom'));
     }
   }
 

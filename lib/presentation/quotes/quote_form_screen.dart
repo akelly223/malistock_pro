@@ -13,6 +13,7 @@ import '../../core/widgets/article_autocomplete_field.dart';
 import '../../core/widgets/cart_line_tile.dart';
 import '../../core/widgets/discount_input_field.dart';
 import '../../core/widgets/discount_summary.dart';
+import '../../core/widgets/tiers_search_field.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../domain/entities/article.dart';
 import '../../domain/entities/cart_item_input.dart';
@@ -157,12 +158,14 @@ class _QuoteFormScreenState extends ConsumerState<QuoteFormScreen> {
           remiseMontant: existant.remiseMontant,
         );
       } else {
-        _panier.insert(0, CartItemInput(
-          articleId: article.id,
-          articleNom: article.nom,
-          quantite: 1,
-          prixUnitaire: article.prixVente,
-        ));
+        _panier.insert(
+            0,
+            CartItemInput(
+              articleId: article.id,
+              articleNom: article.nom,
+              quantite: 1,
+              prixUnitaire: article.prixVente,
+            ));
       }
     });
     _planifierSauvegarde();
@@ -224,7 +227,7 @@ class _QuoteFormScreenState extends ConsumerState<QuoteFormScreen> {
     if (_estEdition) _chargerDevisExistant();
 
     final storesAsync = ref.watch(storesListProvider);
-    final clientsAsync = ref.watch(filteredClientsProvider);
+    final clientsAsync = ref.watch(tousClientsProvider);
 
     storesAsync.whenData((stores) {
       if (_storeId == null && stores.isNotEmpty && !_estEdition) {
@@ -313,18 +316,17 @@ class _QuoteFormScreenState extends ConsumerState<QuoteFormScreen> {
                   ),
                   const SizedBox(height: 16),
                   clientsAsync.when(
-                    data: (clients) => DropdownButtonFormField<int?>(
-                      initialValue: _clientId,
-                      decoration:
-                          const InputDecoration(labelText: 'Client (optionnel)'),
-                      items: [
-                        const DropdownMenuItem<int?>(
-                            value: null, child: Text('Sans client')),
-                        ...clients.map((c) =>
-                            DropdownMenuItem<int?>(value: c.id, child: Text(c.nom))),
+                    data: (clients) => TiersSearchField(
+                      label: 'Client (optionnel)',
+                      libelleAucun: 'Sans client',
+                      selectedId: _clientId,
+                      options: [
+                        for (final c in clients)
+                          TiersOption(
+                              id: c.id, nom: c.nom, telephone: c.telephone),
                       ],
-                      onChanged: (v) {
-                        setState(() => _clientId = v);
+                      onChanged: (o) {
+                        setState(() => _clientId = o?.id);
                         _planifierSauvegarde();
                       },
                     ),

@@ -113,7 +113,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(QueryExecutor executor) : super(executor);
 
   /// Aussi comparée entre le PC admin et les postes vendeurs.
-  static const versionSchema = 26;
+  static const versionSchema = 27;
 
   @override
   int get schemaVersion => versionSchema;
@@ -127,6 +127,7 @@ class AppDatabase extends _$AppDatabase {
           await _creerIndexesPerformance();
           await _ajouterColonnesCoutRevient();
           await _creerTriggersPrixRevient();
+          await _ajouterConditionnements();
           _log('onCreate terminé avec succès');
         },
         onUpgrade: (Migrator m, int from, int to) async {
@@ -496,6 +497,12 @@ class AppDatabase extends _$AppDatabase {
             await _creerIndexesPerformance();
           }
 
+          if (from < 27) {
+            _log('Migration v27 : unité de base et conditionnements '
+                '(vente au détail et en gros)');
+            await _ajouterConditionnements();
+          }
+
           _log('Migration v$from → v$to terminée avec succès');
         },
         beforeOpen: (details) async {
@@ -572,6 +579,46 @@ class AppDatabase extends _$AppDatabase {
         'prix_revient_unitaire',
         'ALTER TABLE invoice_items '
             'ADD COLUMN prix_revient_unitaire REAL NULL');
+  }
+
+  /// v27 — vente au détail et en gros (conditionnements, comme Sage).
+  ///
+  /// Le stock et les quantités des lignes restent TOUJOURS comptés dans
+  /// l'unité de base de l'article (`articles.unite` : Pièce, Ramette…).
+  /// Un conditionnement (Carton de 50…) n'est qu'une façon de vendre ou
+  /// d'acheter cette unité par lots, à son propre prix. Sur une ligne,
+  /// `conditionnement` / `facteur_conditionnement` mémorisent le lot
+  /// choisi, pour réafficher « 2 Carton » au lieu de « 100 Pièce ».
+  ///
+  /// Hors schéma Drift (le générateur de code ne tourne plus) : SQL
+  /// direct, idempotent.
+  Future<void> _ajouterConditionnements() async {
+    await _ajouterColonneSiAbsente(
+        'articles', 'unite', 'ALTER TABLE articles ADD COLUMN unite TEXT NULL');
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS article_conditionnements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        article_id INTEGER NOT NULL
+          REFERENCES articles(id) ON DELETE CASCADE,
+        libelle TEXT NOT NULL,
+        quantite REAL NOT NULL CHECK (quantite > 0),
+        prix_vente REAL NOT NULL DEFAULT 0,
+        code_barres TEXT NULL,
+        position INTEGER NOT NULL DEFAULT 0
+      )''');
+    await customStatement('CREATE INDEX IF NOT EXISTS '
+        'ix_article_conditionnements_article_id '
+        'ON article_conditionnements(article_id)');
+    await customStatement('CREATE UNIQUE INDEX IF NOT EXISTS '
+        'ux_article_conditionnements_code_barres '
+        'ON article_conditionnements(code_barres) '
+        'WHERE code_barres IS NOT NULL');
+    for (final table in const ['document_lines', 'purchase_items']) {
+      await _ajouterColonneSiAbsente(table, 'conditionnement',
+          'ALTER TABLE $table ADD COLUMN conditionnement TEXT NULL');
+      await _ajouterColonneSiAbsente(table, 'facteur_conditionnement',
+          'ALTER TABLE $table ADD COLUMN facteur_conditionnement REAL NULL');
+    }
   }
 
   /// Triggers qui figent le coût de revient (CMUP courant de l'article)

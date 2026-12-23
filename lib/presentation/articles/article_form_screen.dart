@@ -11,6 +11,9 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/category_quick_create.dart';
 import '../../domain/entities/article.dart';
+import '../../domain/entities/conditionnement.dart';
+import 'widgets/conditionnements_editor.dart';
+
 import '../../domain/repositories/article_repository.dart';
 import 'providers/article_provider.dart';
 
@@ -41,6 +44,11 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
   bool _isLoading = false;
   bool _isInitialised = false;
   ArticleEntity? _articleExistant;
+
+  /// Unité de base et lots (carton…). Null tant que ceux d'un article
+  /// existant ne sont pas chargés.
+  ConditionnementsArticle? _conditionnements;
+  bool get _conditionnementsPrets => !_estEdition || _conditionnements != null;
 
   bool get _estEdition => widget.articleId != null;
 
@@ -80,7 +88,21 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
         _categorieId = article.categorieId;
         _isInitialised = true;
       });
+      final conditionnements = await repo.getConditionnements(article.id);
+      if (mounted) setState(() => _conditionnements = conditionnements);
     }
+  }
+
+  /// Contrôle des lots avant d'enregistrer quoi que ce soit.
+  String? _erreurConditionnements() {
+    for (final c in _conditionnements?.liste ?? const <Conditionnement>[]) {
+      if (c.libelle.isEmpty) return 'Donnez un nom à chaque conditionnement.';
+      if (c.quantite <= 0) {
+        return '« ${c.libelle} » : indiquez combien d\'unités il contient.';
+      }
+      if (c.prixVente <= 0) return '« ${c.libelle} » : indiquez son prix.';
+    }
+    return null;
   }
 
   Future<void> _enregistrer() async {
@@ -91,6 +113,13 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
       // Garde-fou réel : même si le bouton Enregistrer est caché en
       // mode lecture seule, on ne fait jamais confiance uniquement à
       // l'UI pour bloquer une action sensible.
+      return;
+    }
+
+    final erreurLots = _erreurConditionnements();
+    if (erreurLots != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(erreurLots)));
       return;
     }
 
@@ -115,7 +144,9 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
         : _descriptionController.text.trim();
 
     try {
+      int? articleId;
       if (_estEdition && _articleExistant != null) {
+        articleId = _articleExistant!.id;
         await repo.updateArticle(ArticleEntity(
           id: _articleExistant!.id,
           code: _codeController.text.trim(),
@@ -132,7 +163,7 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
           dernierPrixAchat: _articleExistant!.dernierPrixAchat,
         ));
       } else {
-        await repo.createArticle(
+        articleId = await repo.createArticle(
           code: _codeController.text.trim(),
           nom: _nomController.text.trim(),
           categorieId: _categorieId,
@@ -142,6 +173,21 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
           description: description,
           codeBarres: _codeBarresController.text,
         );
+      }
+      if (_conditionnementsPrets) {
+        try {
+          await repo.enregistrerConditionnements(
+              articleId, _conditionnements ?? ConditionnementsArticle.vide);
+          ref.invalidate(conditionnementsArticleProvider(articleId));
+        } catch (e) {
+          if (_estEdition) rethrow;
+          // Article créé : on ne le recrée pas, on signale seulement.
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text('Article créé, mais conditionnements non '
+                    'enregistrés : $e')));
+          }
+        }
       }
       ref.invalidate(articlesListProvider);
       ref.invalidate(filteredArticlesProvider);
@@ -171,8 +217,8 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
     final confirme = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) =>
-          _DialogueConfirmationSuppression(nomArticle: nomArticle, estUtilise: estUtilise),
+      builder: (context) => _DialogueConfirmationSuppression(
+          nomArticle: nomArticle, estUtilise: estUtilise),
     );
 
     if (confirme != true || !mounted) return;
@@ -319,10 +365,11 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
                                     value: null,
                                     child: Text('Aucune catégorie'),
                                   ),
-                                  ...categories.map((c) => DropdownMenuItem<int?>(
-                                        value: c.id,
-                                        child: Text(c.nom),
-                                      )),
+                                  ...categories
+                                      .map((c) => DropdownMenuItem<int?>(
+                                            value: c.id,
+                                            child: Text(c.nom),
+                                          )),
                                 ],
                                 onChanged: modeLectureSeule
                                     ? null
@@ -370,13 +417,12 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
                       ],
                       Expanded(
                         child: AppTextField(
-                          label: 'Prix de vente (FCFA)',
+                          label: 'Prix de vente à l\'unité (FCFA)',
                           controller: _prixVenteController,
                           keyboardType: TextInputType.number,
                           enabled: !modeLectureSeule,
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'Requis'
-                              : null,
+                          validator: (v) =>
+                              (v == null || v.trim().isEmpty) ? 'Requis' : null,
                         ),
                       ),
                     ],
@@ -402,6 +448,16 @@ class _ArticleFormScreenState extends ConsumerState<ArticleFormScreen> {
                         (v == null || v.trim().isEmpty) ? 'Requis' : null,
                   ),
                   const SizedBox(height: 16),
+                  if (_conditionnementsPrets) ...[
+                    ConditionnementsEditor(
+                      initial:
+                          _conditionnements ?? ConditionnementsArticle.vide,
+                      readOnly: modeLectureSeule,
+                      prixUnite: double.tryParse(_prixVenteController.text),
+                      onChanged: (c) => _conditionnements = c,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   AppTextField(
                     label: 'Description (optionnelle)',
                     controller: _descriptionController,
@@ -531,15 +587,16 @@ class _DialogueConfirmationSuppressionState
           child: const Text('Annuler'),
         ),
         FilledButton(
-          onPressed: _nomCorrespond
-              ? () => Navigator.of(context).pop(true)
-              : null,
+          onPressed:
+              _nomCorrespond ? () => Navigator.of(context).pop(true) : null,
           style: FilledButton.styleFrom(
             backgroundColor: Colors.red.shade700,
             disabledBackgroundColor: Colors.grey.shade300,
           ),
           child: Text(
-            widget.estUtilise ? 'Archiver définitivement' : 'Supprimer définitivement',
+            widget.estUtilise
+                ? 'Archiver définitivement'
+                : 'Supprimer définitivement',
             style: TextStyle(
               color: _nomCorrespond ? Colors.white : Colors.grey.shade500,
             ),

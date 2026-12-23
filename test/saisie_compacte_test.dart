@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:malistock_pro/app/providers/repository_providers.dart';
 import 'package:malistock_pro/app/providers/session_provider.dart';
 import 'package:malistock_pro/app/theme/app_theme.dart';
+import 'package:malistock_pro/core/widgets/article_autocomplete_field.dart';
 import 'package:malistock_pro/core/widgets/document_ligne_tile.dart';
 import 'package:malistock_pro/data/local/database.dart';
 import 'package:malistock_pro/data/repositories/article_repository_impl.dart';
@@ -37,16 +38,20 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.withExecutor(NativeDatabase.memory());
-    await db.into(db.stores).insert(StoresCompanion.insert(nom: 'Dépôt'));
+    final storeId =
+        await db.into(db.stores).insert(StoresCompanion.insert(nom: 'Dépôt'));
     final repo = ArticleRepositoryImpl(db);
     for (var i = 1; i <= 12; i++) {
-      await repo.createArticle(
+      final id = await repo.createArticle(
         code: 'BLO_$i',
         nom: 'BLOC CUBE RECHARGE $i',
         prixAchat: 500,
         prixVente: 1250000,
         stockMinimum: 0,
       );
+      // La facture s'enregistre (et sort le stock) dès le 1er article.
+      await db.articlesDao
+          .adjustStock(articleId: id, storeId: storeId, delta: 100);
     }
   });
   tearDown(() => db.close());
@@ -78,8 +83,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // Champ de recherche d'article (le client a aussi son champ de saisie).
+  final champArticle = find.descendant(
+      of: find.byType(ArticleAutocompleteField),
+      matching: find.byType(TextField));
+
   Future<void> ajouter(WidgetTester tester, int i) async {
-    await tester.enterText(find.byType(TextField).first, 'recharge $i');
+    await tester.enterText(champArticle, 'recharge $i');
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     await tester.tap(find.text('BLOC CUBE RECHARGE $i').last);
@@ -110,7 +120,7 @@ void main() {
         expect(visibles, greaterThanOrEqualTo(6));
       }
 
-      await tester.enterText(find.byType(TextField).first, 'recha');
+      await tester.enterText(champArticle, 'recha');
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
       expect(find.text('Nouvel article'), findsOneWidget);
@@ -121,7 +131,6 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 2));
     });
-
   }
 
   for (final taille in const [Size(900, 600), Size(1130, 700)]) {

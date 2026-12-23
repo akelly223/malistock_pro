@@ -30,6 +30,15 @@ class DocumentLigneEntity {
   final int position;
   final String? notesLigne;
 
+  /// Lot vendu (« Carton »), null = unité de base. Voir
+  /// [DocumentLigneInput.conditionnement] : [quantite] et [prixUnitaireHt]
+  /// restent en unités de base.
+  final String? conditionnement;
+  final double facteurConditionnement;
+
+  double get quantiteSaisie => quantite / facteurConditionnement;
+  double get prixSaisi => prixUnitaireHt * facteurConditionnement;
+
   const DocumentLigneEntity({
     required this.id,
     required this.documentId,
@@ -45,7 +54,30 @@ class DocumentLigneEntity {
     required this.totalTtc,
     required this.position,
     this.notesLigne,
+    this.conditionnement,
+    this.facteurConditionnement = 1,
   });
+
+  DocumentLigneEntity avecConditionnement(String? libelle, double? facteur) =>
+      DocumentLigneEntity(
+        id: id,
+        documentId: documentId,
+        articleId: articleId,
+        articleCode: articleCode,
+        articleNom: articleNom,
+        quantite: quantite,
+        prixUnitaireHt: prixUnitaireHt,
+        tauxTva: tauxTva,
+        remiseLignePct: remiseLignePct,
+        totalHt: totalHt,
+        montantTva: montantTva,
+        totalTtc: totalTtc,
+        position: position,
+        notesLigne: notesLigne,
+        conditionnement: libelle,
+        facteurConditionnement:
+            libelle == null || facteur == null || facteur <= 0 ? 1 : facteur,
+      );
 }
 
 class DocumentPaiementEntity {

@@ -1,3 +1,4 @@
+import '../../domain/entities/conditionnement.dart';
 import '../../domain/entities/purchase.dart';
 import '../../domain/entities/printable_document.dart';
 
@@ -14,9 +15,12 @@ extension PurchaseToPrintable on PurchaseEntity {
       userNom: userNom,
       lignes: items
           .map((item) => PrintableDocumentLine(
-                designation: item.articleNom,
-                quantite: item.quantite,
-                prixUnitaire: item.prixAchatUnitaire,
+                designation: item.conditionnement == null
+                    ? item.articleNom
+                    : '${item.articleNom} — ${item.conditionnement} de '
+                        '${formaterQuantite(item.facteurConditionnement)}',
+                quantite: item.quantiteSaisie,
+                prixUnitaire: item.prixSaisi,
                 totalLigne: item.totalLigne,
               ))
           .toList(),
