@@ -14,7 +14,7 @@ class AppIdentity {
 
   static const String nomApp = 'MaliBook Pro';
   static const String nomCourt = 'MaliBook Pro';
-  static const String version = '4.2.1';
+  static const String version = '4.3.0';
 
   /// Logo (noir sur fond transparent) affiché dans l'application.
   static const String logoAsset = 'assets/images/logo_malibook.png';
