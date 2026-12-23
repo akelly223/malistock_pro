@@ -15,9 +15,13 @@ import '../../core/widgets/article_autocomplete_field.dart';
 import '../../core/widgets/article_quick_create_dialog.dart';
 import '../../core/widgets/discount_input_field.dart';
 import '../../core/widgets/discount_summary.dart';
+import '../../core/widgets/tiers_search_field.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/constants/db_constants.dart';
 import '../../domain/entities/article.dart';
+import '../../domain/entities/conditionnement.dart';
+import '../articles/providers/article_provider.dart';
+
 import '../../domain/entities/purchase_cart_item_input.dart';
 import '../../domain/entities/remise_globale.dart';
 import '../../core/services/draft_service.dart';
@@ -42,8 +46,7 @@ class PurchaseFormScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<PurchaseFormScreen> createState() =>
-      _PurchaseFormScreenState();
+  ConsumerState<PurchaseFormScreen> createState() => _PurchaseFormScreenState();
 }
 
 class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
@@ -148,31 +151,39 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
             articleNom: item.articleNom,
             quantite: item.quantite,
             prixAchatUnitaire: item.prixAchatUnitaire,
+            conditionnement: item.conditionnement,
+            facteurConditionnement: item.facteurConditionnement,
           )));
     });
   }
 
   void _ajouterArticle(ArticleEntity article) {
+    // Code-barres d'un carton scanné : la ligne part en cartons.
+    final lot = article.conditionnementScanne;
+    final facteur = lot?.quantite ?? 1;
     setState(() {
-      final indexExistant =
-          _panier.indexWhere((i) => i.articleId == article.id);
+      final indexExistant = _panier.indexWhere((i) =>
+          i.articleId == article.id &&
+          i.conditionnement == lot?.libelle &&
+          i.facteurConditionnement == facteur);
       if (indexExistant >= 0) {
         final existant = _panier[indexExistant];
-        _panier[indexExistant] = PurchaseCartItemInput(
-          articleId: existant.articleId,
-          articleNom: existant.articleNom,
-          quantite: existant.quantite + 1,
-          prixAchatUnitaire: existant.prixAchatUnitaire,
-        );
+        // Un lot de plus (une pièce, ou un carton de plus).
+        _panier[indexExistant] =
+            existant.avecQuantite(existant.quantite + facteur);
       } else {
-        _panier.insert(0, PurchaseCartItemInput(
-          articleId: article.id,
-          articleNom: article.nom,
-          quantite: 1,
-          // Comme Sage : on propose le dernier prix payé au fournisseur,
-          // pas le coût moyen pondéré.
-          prixAchatUnitaire: article.dernierPrixAchat ?? article.prixAchat,
-        ));
+        _panier.insert(
+            0,
+            PurchaseCartItemInput(
+              articleId: article.id,
+              articleNom: article.nom,
+              quantite: facteur,
+              // Comme Sage : on propose le dernier prix payé au fournisseur,
+              // pas le coût moyen pondéré.
+              prixAchatUnitaire: article.dernierPrixAchat ?? article.prixAchat,
+              conditionnement: lot?.libelle,
+              facteurConditionnement: facteur,
+            ));
       }
     });
     _planifierSauvegarde();
@@ -398,9 +409,8 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
                 selected: {payeEnTotalite},
                 onSelectionChanged: (s) => setStateDialog(() {
                   payeEnTotalite = s.first;
-                  montantController.text = payeEnTotalite
-                      ? _totalFinal.toStringAsFixed(0)
-                      : '0';
+                  montantController.text =
+                      payeEnTotalite ? _totalFinal.toStringAsFixed(0) : '0';
                 }),
               ),
               const SizedBox(height: 16),
@@ -417,7 +427,8 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
                 initialValue: mode,
                 items: const [
                   DropdownMenuItem(
-                      value: DbConstants.paymentEspeces, child: Text('Espèces')),
+                      value: DbConstants.paymentEspeces,
+                      child: Text('Espèces')),
                   DropdownMenuItem(
                       value: DbConstants.paymentOrangeMoney,
                       child: Text('Orange Money')),
@@ -436,8 +447,7 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
           ),
           actions: [
             TextButton(
-                onPressed: () => context.pop(),
-                child: const Text('Annuler')),
+                onPressed: () => context.pop(), child: const Text('Annuler')),
             AppButton(
               label: 'Valider l\'achat',
               onPressed: () {
@@ -474,7 +484,9 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
     return Scaffold(
       appBar: AppBar(
           title: Text(_estEdition
-              ? (_estCommande ? 'Modifier le bon de commande' : 'Modifier l\'achat')
+              ? (_estCommande
+                  ? 'Modifier le bon de commande'
+                  : 'Modifier l\'achat')
               : (_estCommande
                   ? 'Nouveau bon de commande'
                   : 'Nouvel achat fournisseur'))),
@@ -531,9 +543,14 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
                             separatorBuilder: (_, __) =>
                                 const SizedBox(height: 4),
                             itemBuilder: (context, index) {
+                              final articleId = _panier[index].articleId;
                               return _PurchaseLineTile(
-                                key: ValueKey(_panier[index].articleId),
+                                key: ValueKey('$articleId-$index'),
                                 item: _panier[index],
+                                conditionnements: ref
+                                    .watch(conditionnementsArticleProvider(
+                                        articleId))
+                                    .valueOrNull,
                                 onChanged: (line) =>
                                     _modifierLigne(index, line),
                                 onRemove: () => _supprimerLigne(index),
@@ -590,17 +607,17 @@ class _PurchaseFormScreenState extends ConsumerState<PurchaseFormScreen> {
                         const Text('Fournisseur',
                             style: TextStyle(fontWeight: FontWeight.w600)),
                         const SizedBox(height: 6),
-                        DropdownButtonFormField<int>(
-                          value: _supplierId,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                              hintText: 'Sélectionner un fournisseur'),
-                          items: suppliers
-                              .map((s) => DropdownMenuItem(
-                                  value: s.id, child: Text(s.nom)))
-                              .toList(),
-                          onChanged: (v) {
-                            setState(() => _supplierId = v);
+                        TiersSearchField(
+                          label: 'Fournisseur',
+                          icon: Icons.local_shipping_outlined,
+                          selectedId: _supplierId,
+                          options: [
+                            for (final s in suppliers)
+                              TiersOption(
+                                  id: s.id, nom: s.nom, telephone: s.telephone),
+                          ],
+                          onChanged: (o) {
+                            setState(() => _supplierId = o?.id);
                             _planifierSauvegarde();
                           },
                         ),
@@ -653,11 +670,15 @@ class _PurchaseLineTile extends StatefulWidget {
   final void Function(PurchaseCartItemInput) onChanged;
   final VoidCallback onRemove;
 
+  /// Unité et lots de l'article : achat à l'unité ou par carton.
+  final ConditionnementsArticle? conditionnements;
+
   const _PurchaseLineTile({
     super.key,
     required this.item,
     required this.onChanged,
     required this.onRemove,
+    this.conditionnements,
   });
 
   @override
@@ -671,22 +692,26 @@ class _PurchaseLineTileState extends State<_PurchaseLineTile> {
   @override
   void initState() {
     super.initState();
-    _quantiteController =
-        TextEditingController(text: widget.item.quantite.toStringAsFixed(0));
-    _prixController = TextEditingController(
-        text: widget.item.prixAchatUnitaire.toStringAsFixed(0));
+    _quantiteController = TextEditingController(
+        text: formaterQuantite(widget.item.quantiteSaisie));
+    _prixController =
+        TextEditingController(text: widget.item.prixSaisi.toStringAsFixed(0));
   }
 
   @override
   void didUpdateWidget(_PurchaseLineTile old) {
     super.didUpdateWidget(old);
+    // Quantité et prix affichés par lot (20 cartons à 2 800), gardés en
+    // unités de base dans le panier.
     final quantiteAffichee = double.tryParse(_quantiteController.text);
-    if (quantiteAffichee != widget.item.quantite) {
-      _quantiteController.text = widget.item.quantite.toStringAsFixed(0);
+    if (quantiteAffichee == null ||
+        (quantiteAffichee - widget.item.quantiteSaisie).abs() > 1e-9) {
+      _quantiteController.text = formaterQuantite(widget.item.quantiteSaisie);
     }
     final prixAffiche = double.tryParse(_prixController.text);
-    if (prixAffiche != widget.item.prixAchatUnitaire) {
-      _prixController.text = widget.item.prixAchatUnitaire.toStringAsFixed(0);
+    if (prixAffiche == null ||
+        (prixAffiche - widget.item.prixSaisi).abs() > 0.5) {
+      _prixController.text = widget.item.prixSaisi.toStringAsFixed(0);
     }
   }
 
@@ -700,12 +725,53 @@ class _PurchaseLineTileState extends State<_PurchaseLineTile> {
   void _update() {
     final qte = double.tryParse(_quantiteController.text) ?? 1;
     final prix = double.tryParse(_prixController.text) ?? 0;
-    widget.onChanged(PurchaseCartItemInput(
-      articleId: widget.item.articleId,
-      articleNom: widget.item.articleNom,
-      quantite: qte <= 0 ? 1 : qte,
-      prixAchatUnitaire: prix,
-    ));
+    widget.onChanged(
+        widget.item.avecSaisie(lots: qte <= 0 ? 1 : qte, prixLot: prix));
+  }
+
+  /// Achat à l'unité ou par lot (carton…) : liste si l'article a des lots.
+  Widget _unite() {
+    final c = widget.conditionnements;
+    final item = widget.item;
+    if (c == null || c.liste.isEmpty) {
+      return SizedBox(
+        width: 110,
+        child: Text(
+            item.estParLot
+                ? '${item.conditionnement} '
+                    '(${formaterQuantite(item.facteurConditionnement)})'
+                : (c?.unite ?? ''),
+            style: AppTextStyles.caption,
+            overflow: TextOverflow.ellipsis),
+      );
+    }
+    final actuel = item.estParLot
+        ? c.pourFacteur(item.facteurConditionnement,
+            libelle: item.conditionnement)
+        : null;
+    return SizedBox(
+      width: 130,
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<Conditionnement?>(
+          value: actuel,
+          isExpanded: true,
+          isDense: true,
+          style: AppTextStyles.body.copyWith(fontSize: 13),
+          items: [
+            DropdownMenuItem<Conditionnement?>(
+                value: null, child: Text(c.unite)),
+            for (final lot in c.liste)
+              DropdownMenuItem<Conditionnement?>(
+                  value: lot,
+                  child: Text(lot.libelleComplet,
+                      overflow: TextOverflow.ellipsis)),
+          ],
+          onChanged: (lot) => widget.onChanged(lot == null
+              ? item.avecConditionnement(null, 1)
+              : item.avecConditionnement(lot.libelle, lot.quantite)),
+        ),
+      ),
+    );
   }
 
   @override
@@ -723,6 +789,8 @@ class _PurchaseLineTileState extends State<_PurchaseLineTile> {
             flex: 3,
             child: Text(widget.item.articleNom, style: AppTextStyles.bodyBold),
           ),
+          _unite(),
+          const SizedBox(width: 8),
           SizedBox(
             width: 70,
             child: TextField(

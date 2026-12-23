@@ -1,4 +1,6 @@
 import '../../domain/entities/commercial_document.dart';
+import '../../domain/entities/conditionnement.dart';
+
 import '../../domain/entities/printable_document.dart';
 
 extension DocumentToPrintable on DocumentEntity {
@@ -21,9 +23,13 @@ extension DocumentToPrintable on DocumentEntity {
       storeNom: storeNom,
       lignes: lignes
           .map((l) => PrintableDocumentLine(
-                designation: l.articleNom,
-                quantite: l.quantite,
-                prixUnitaire: l.prixUnitaireHt,
+                // Vendu par lot : « Stylo — Carton de 50 », 2 à 3 250.
+                designation: l.conditionnement == null
+                    ? l.articleNom
+                    : '${l.articleNom} — ${l.conditionnement} de '
+                        '${formaterQuantite(l.facteurConditionnement)}',
+                quantite: l.quantiteSaisie,
+                prixUnitaire: l.prixSaisi,
                 totalLigne: l.totalHt,
                 remisePct: l.remiseLignePct > 0 ? l.remiseLignePct : null,
                 tauxTva: l.tauxTva,

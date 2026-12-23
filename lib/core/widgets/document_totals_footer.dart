@@ -109,7 +109,7 @@ class _DocumentTotalsFooterState extends State<DocumentTotalsFooter> {
         : null;
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
@@ -133,10 +133,9 @@ class _DocumentTotalsFooterState extends State<DocumentTotalsFooter> {
             )
           else if (hasRemise)
             _LigneTotaux(
-              label:
-                  'Remise (${widget.remiseGlobalePct.toStringAsFixed(1)}%)',
-              valeur: CurrencyFormatter.format(
-                  widget.totalHtBrut - widget.totalHt),
+              label: 'Remise (${widget.remiseGlobalePct.toStringAsFixed(1)}%)',
+              valeur:
+                  CurrencyFormatter.format(widget.totalHtBrut - widget.totalHt),
               isNegative: true,
             ),
 
@@ -160,8 +159,7 @@ class _DocumentTotalsFooterState extends State<DocumentTotalsFooter> {
             ),
             if (widget.appliquerTva && widget.totalTva > 0)
               _LigneTotaux(
-                label:
-                    'Montant TVA (${_pctTexte(widget.tvaGlobalePct)}%)',
+                label: 'Montant TVA (${_pctTexte(widget.tvaGlobalePct)}%)',
                 valeur: CurrencyFormatter.format(widget.totalTva),
               ),
           ] else if (widget.totalTva > 0) ...[
@@ -318,8 +316,7 @@ class _TvaControl extends StatelessWidget {
             child: Checkbox(
               value: appliquerTva,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              onChanged:
-                  onToggle != null ? (v) => onToggle!(v ?? false) : null,
+              onChanged: onToggle != null ? (v) => onToggle!(v ?? false) : null,
             ),
           ),
           const SizedBox(width: 8),
@@ -345,8 +342,7 @@ class _TvaControl extends StatelessWidget {
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                 disabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(4),
-                  borderSide:
-                      const BorderSide(color: AppColors.border),
+                  borderSide: const BorderSide(color: AppColors.border),
                 ),
               ),
               onChanged: onChanged,

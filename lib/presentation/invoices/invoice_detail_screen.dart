@@ -16,6 +16,7 @@ import '../../core/services/invoice_printable_mapper.dart';
 import '../../domain/entities/invoice.dart';
 import '../../domain/entities/app_settings.dart';
 import '../settings/providers/settings_provider.dart';
+import '../commercial_documents/widgets/format_impression_dialog.dart';
 import 'providers/invoice_provider.dart';
 
 /// Écran de détail facture, conçu pour un commerçant malien peu
@@ -65,13 +66,16 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
   }
 
   Future<void> _imprimer() async {
+    final format = await showFormatImpressionDialog(context);
+    if (format == null || !mounted) return;
     setState(() => _isGenerating = true);
     try {
       final invoice = await ref.read(invoiceByIdProvider(widget.invoiceId).future);
       final settings = await ref.read(appSettingsProvider.future);
       if (invoice == null) return;
 
-      await PdfDocumentService.printDocument(
+      await imprimerAuFormat(
+        format,
         document: invoice.toPrintableDocument(),
         settings: settings,
       );

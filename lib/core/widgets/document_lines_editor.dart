@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_text_styles.dart';
 import '../../domain/entities/article.dart';
+import '../../domain/entities/conditionnement.dart';
+
 import '../../domain/entities/document_input.dart';
 import '../../presentation/commercial_documents/providers/document_form_notifier.dart';
 import 'article_autocomplete_field.dart';
@@ -24,8 +26,7 @@ class DocumentLinesEditor extends StatelessWidget {
 
   /// Création rapide d'article (ISBN inconnu au scan, ou bouton « Créer
   /// l'article » de la liste de suggestions). Null : désactivée.
-  final Future<ArticleEntity?> Function(BuildContext, String)?
-      onCreateArticle;
+  final Future<ArticleEntity?> Function(BuildContext, String)? onCreateArticle;
   final void Function(int index, DocumentLigneInput) onMettreAJour;
   final void Function(int index) onSupprimer;
   final bool readOnly;
@@ -37,6 +38,9 @@ class DocumentLinesEditor extends StatelessWidget {
   /// Coût de revient (CMUP) par id d'article, pour l'alerte « vente à
   /// perte » de chaque ligne. Vide = aucune alerte.
   final Map<int, double> coutParArticle;
+
+  /// Unité et lots (carton…) par id d'article, pour la colonne « Unité ».
+  final Map<int, ConditionnementsArticle> conditionnementsParArticle;
 
   const DocumentLinesEditor({
     super.key,
@@ -50,17 +54,24 @@ class DocumentLinesEditor extends StatelessWidget {
     this.readOnly = false,
     this.articlesRecents = const [],
     this.coutParArticle = const {},
+    this.conditionnementsParArticle = const {},
   });
 
   // TVA maintenant gérée au niveau du document : on force tauxTva = 0.
-  DocumentLigneInput _ligne(ArticleEntity article) => DocumentLigneInput(
-        articleId: article.id,
-        articleCode: article.code,
-        articleNom: article.nom,
-        quantite: 1,
-        prixUnitaireHt: article.prixVente,
-        tauxTva: 0,
-      );
+  // Code-barres d'un carton scanné : la ligne part directement en carton.
+  DocumentLigneInput _ligne(ArticleEntity article) {
+    final lot = article.conditionnementScanne;
+    return DocumentLigneInput(
+      articleId: article.id,
+      articleCode: article.code,
+      articleNom: article.nom,
+      quantite: lot?.quantite ?? 1,
+      prixUnitaireHt: lot?.prixUnitaire ?? article.prixVente,
+      tauxTva: 0,
+      conditionnement: lot?.libelle,
+      facteurConditionnement: lot?.quantite ?? 1,
+    );
+  }
 
   void _ajouterArticle(ArticleEntity article) => onAjouter(_ligne(article));
 
@@ -75,26 +86,20 @@ class DocumentLinesEditor extends StatelessWidget {
         // ── En-tête section ────────────────────────────────────────────
         Row(
           children: [
-            Text('Articles', style: AppTextStyles.h3),
-            const SizedBox(width: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppColors.primaryLight,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                '${lignes.length} ligne${lignes.length != 1 ? 's' : ''}',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
-                ),
+            Text('Articles',
+                style: AppTextStyles.bodyBold.copyWith(fontSize: 14.5)),
+            const SizedBox(width: 8),
+            Text(
+              '${lignes.length} ligne${lignes.length != 1 ? 's' : ''}',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primary,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 6),
 
         // ── Champ de recherche article (masqué en lecture seule) ───────
         if (!readOnly) ...[
@@ -107,32 +112,43 @@ class DocumentLinesEditor extends StatelessWidget {
             autofocus: true,
           ),
           if (articlesRecents.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             _ArticlesRecents(
               articles: articlesRecents,
               onSelected: _ajouterArticle,
             ),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
         ],
 
-        // ── Liste des lignes ───────────────────────────────────────────
+        // ── Grille des lignes (comme Sage) ─────────────────────────────
         if (lignes.isEmpty)
           _EmptyLines(readOnly: readOnly)
         else
-          Column(
-            children: [
-              for (var i = 0; i < lignes.length; i++)
-                DocumentLigneTile(
-                  key: ValueKey('ligne-$i-${lignes[i].input.articleId}'),
-                  item: lignes[i],
-                  index: i,
-                  onChanged: (updated) => onMettreAJour(i, updated),
-                  onRemove: readOnly ? () {} : () => onSupprimer(i),
-                  readOnly: readOnly,
-                  coutRevient: coutParArticle[lignes[i].input.articleId],
-                ),
-            ],
+          Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              children: [
+                const DocumentLignesEntete(),
+                for (var i = 0; i < lignes.length; i++)
+                  DocumentLigneTile(
+                    key: ValueKey('ligne-$i-${lignes[i].input.articleId}'),
+                    item: lignes[i],
+                    index: i,
+                    onChanged: (updated) => onMettreAJour(i, updated),
+                    onRemove: readOnly ? () {} : () => onSupprimer(i),
+                    readOnly: readOnly,
+                    coutRevient: coutParArticle[lignes[i].input.articleId],
+                    conditionnements:
+                        conditionnementsParArticle[lignes[i].input.articleId],
+                  ),
+              ],
+            ),
           ),
       ],
     );
@@ -146,7 +162,7 @@ class _EmptyLines extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(32),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.background,
         borderRadius: BorderRadius.circular(12),
@@ -156,7 +172,7 @@ class _EmptyLines extends StatelessWidget {
         child: Column(
           children: [
             Icon(Icons.receipt_long_outlined,
-                size: 40, color: AppColors.textSecondary),
+                size: 28, color: AppColors.textSecondary),
             const SizedBox(height: 12),
             Text(
               readOnly

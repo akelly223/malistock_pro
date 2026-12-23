@@ -9,8 +9,7 @@ class AccesPosteRefuseException implements Exception {
   final String detail;
   const AccesPosteRefuseException(this.detail);
   @override
-  String toString() =>
-      'Opération réservée au PC administrateur ($detail).';
+  String toString() => 'Opération réservée au PC administrateur ($detail).';
 }
 
 /// Placé sur le PC admin entre un poste vendeur et la base. Deux rôles :
@@ -71,9 +70,8 @@ class GardePosteVendeur extends QueryInterceptor {
   /// Forme générée par Drift pour une jointure :
   /// `"articles"."prix_achat" AS "articles.prix_achat"`. Le nom de
   /// sortie reste reconnaissable, donc masquable.
-  static final _colonneDrift = RegExp(
-      r'"(\w+)"\."(\w+)" AS "\1\.\2"',
-      caseSensitive: false);
+  static final _colonneDrift =
+      RegExp(r'"(\w+)"\."(\w+)" AS "\1\.\2"', caseSensitive: false);
 
   static const _insertionPermise = {
     'commercial_documents', 'document_lines', 'document_payments',
@@ -83,7 +81,11 @@ class GardePosteVendeur extends QueryInterceptor {
     'caisse_sessions', 'caisse_mouvements',
   };
   static const _modificationPermise = {
-    'commercial_documents', 'document_counters', 'article_stocks', 'drafts',
+    // document_lines : lot vendu (carton…) noté après l'insertion des
+    // lignes, que le poste peut déjà ajouter et supprimer.
+    'commercial_documents', 'document_lines', 'document_counters',
+    'article_stocks', 'drafts',
+
     'quotes', 'invoices', 'client_debts', 'caisse_sessions',
   };
   static const _colonnesModifiables = {
@@ -91,7 +93,11 @@ class GardePosteVendeur extends QueryInterceptor {
     'clients': {'dette_totale'},
   };
   static const _suppressionPermise = {
-    'document_lines', 'quote_items', 'quotes', 'invoice_items', 'drafts',
+    'document_lines',
+    'quote_items',
+    'quotes',
+    'invoice_items',
+    'drafts',
   };
 
   static final _insert = RegExp(
@@ -101,8 +107,8 @@ class GardePosteVendeur extends QueryInterceptor {
       r'^\s*UPDATE(?:\s+OR\s+\w+)?\s+["`\[]?(\w+)["`\]]?\s+SET\s+(.*?)(?:\s+WHERE\s+.*)?;?\s*$',
       caseSensitive: false,
       dotAll: true);
-  static final _delete = RegExp(r'^\s*DELETE\s+FROM\s+["`\[]?(\w+)',
-      caseSensitive: false);
+  static final _delete =
+      RegExp(r'^\s*DELETE\s+FROM\s+["`\[]?(\w+)', caseSensitive: false);
   static final _select = RegExp(r'^\s*SELECT\b', caseSensitive: false);
 
   /// Vérifie une écriture et retourne la table concernée. Tout ce qui
@@ -167,12 +173,14 @@ class GardePosteVendeur extends QueryInterceptor {
           cle: _colonnesMasquees[cle.split('.').last.toLowerCase()],
     };
     if (aMasquer.isEmpty) return lignes;
-    return [for (final l in lignes) {...l, ...aMasquer}];
+    return [
+      for (final l in lignes) {...l, ...aMasquer}
+    ];
   }
 
   /// Un vendeur ne remplace les lignes que de SES ventes.
-  Future<void> _verifierAuteur(
-      QueryExecutor executor, String table, String sql, List<Object?> args) async {
+  Future<void> _verifierAuteur(QueryExecutor executor, String table, String sql,
+      List<Object?> args) async {
     if (table != 'document_lines') return;
     if (!RegExp(r'WHERE\s+"?document_id"?\s*=\s*\?', caseSensitive: false)
             .hasMatch(sql) ||
@@ -187,8 +195,28 @@ class GardePosteVendeur extends QueryInterceptor {
     }
   }
 
-  static final _clotureCaisse = RegExp(
-      r'WHERE id = \? AND date_cloture IS NULL AND user_id = \?$');
+  static final _lotLigne = RegExp(
+      r'^UPDATE document_lines SET conditionnement = \?, '
+      r'facteur_conditionnement = \? WHERE document_id = \? AND position = \?$');
+
+  /// Seule modification de ligne permise : noter le lot vendu (carton…)
+  /// sur une ligne d'une vente du vendeur.
+  Future<void> _verifierLotLigne(QueryExecutor executor, String table,
+      String sql, List<Object?> args) async {
+    if (table != 'document_lines' || !_update.hasMatch(sql)) return;
+    if (!_lotLigne.hasMatch(sql.trim()) || args.length != 4) {
+      throw const AccesPosteRefuseException('modification de lignes de vente');
+    }
+    final lignes = await executor.runSelect(
+        'SELECT created_by_id AS auteur FROM commercial_documents WHERE id = ?',
+        [args[2]]);
+    if (lignes.isNotEmpty && lignes.first['auteur'] != utilisateurId) {
+      throw const AccesPosteRefuseException('vente d\'un autre vendeur');
+    }
+  }
+
+  static final _clotureCaisse =
+      RegExp(r'WHERE id = \? AND date_cloture IS NULL AND user_id = \?$');
 
   /// Un vendeur ne clôture que sa propre caisse, encore ouverte.
   void _verifierCaisse(String table, String sql, List<Object?> args) {
@@ -235,26 +263,35 @@ class GardePosteVendeur extends QueryInterceptor {
     final table = verifierEcriture(sql);
     _verifierDocument(table, args);
     _verifierCaisse(table, sql, args);
-    if (_delete.hasMatch(sql)) await _verifierAuteur(executor, table, sql, args);
+    if (_delete.hasMatch(sql))
+      await _verifierAuteur(executor, table, sql, args);
+    await _verifierLotLigne(executor, table, sql, args);
     final resultat = await action();
     _noter(executor, table);
     return resultat;
   }
 
   @override
-  Future<int> runInsert(QueryExecutor executor, String statement, List<Object?> args) =>
-      _ecrire(executor, statement, args, () => executor.runInsert(statement, args));
+  Future<int> runInsert(
+          QueryExecutor executor, String statement, List<Object?> args) =>
+      _ecrire(
+          executor, statement, args, () => executor.runInsert(statement, args));
 
   @override
-  Future<int> runUpdate(QueryExecutor executor, String statement, List<Object?> args) =>
-      _ecrire(executor, statement, args, () => executor.runUpdate(statement, args));
+  Future<int> runUpdate(
+          QueryExecutor executor, String statement, List<Object?> args) =>
+      _ecrire(
+          executor, statement, args, () => executor.runUpdate(statement, args));
 
   @override
-  Future<int> runDelete(QueryExecutor executor, String statement, List<Object?> args) =>
-      _ecrire(executor, statement, args, () => executor.runDelete(statement, args));
+  Future<int> runDelete(
+          QueryExecutor executor, String statement, List<Object?> args) =>
+      _ecrire(
+          executor, statement, args, () => executor.runDelete(statement, args));
 
   @override
-  Future<void> runCustom(QueryExecutor executor, String statement, List<Object?> args) async {
+  Future<void> runCustom(
+      QueryExecutor executor, String statement, List<Object?> args) async {
     if (statement == marqueurTransaction) {
       _activite(executor);
       _ouvertes[executor]?.id = args.single as String;
@@ -265,7 +302,8 @@ class GardePosteVendeur extends QueryInterceptor {
   }
 
   @override
-  Future<void> runBatched(QueryExecutor executor, BatchedStatements statements) async {
+  Future<void> runBatched(
+      QueryExecutor executor, BatchedStatements statements) async {
     _activite(executor);
     final tables = statements.statements.map(verifierEcriture).toSet();
     for (final a in statements.arguments) {
@@ -273,7 +311,11 @@ class GardePosteVendeur extends QueryInterceptor {
       final table = verifierEcriture(sql);
       _verifierDocument(table, a.arguments);
       _verifierCaisse(table, sql, a.arguments);
+      if (table == 'document_lines' && _update.hasMatch(sql)) {
+        throw const AccesPosteRefuseException('modification groupée');
+      }
     }
+
     if (statements.statements.any(_delete.hasMatch)) {
       throw const AccesPosteRefuseException('suppression groupée');
     }
@@ -298,7 +340,8 @@ class GardePosteVendeur extends QueryInterceptor {
       throw const AccesPosteRefuseException('accès exclusif');
 
   @override
-  Future<bool> ensureOpen(QueryExecutor executor, QueryExecutorUser user) async {
+  Future<bool> ensureOpen(
+      QueryExecutor executor, QueryExecutorUser user) async {
     // La base est déjà ouverte (et migrée) par le PC admin : un poste ne
     // déclenche jamais de migration.
     if (executor is! TransactionExecutor) return true;
@@ -309,8 +352,8 @@ class GardePosteVendeur extends QueryInterceptor {
       await executor.rollback();
       throw const ConnexionPosteException('Poste déconnecté.');
     }
-    _ouvertes[executor] =
-        _SuiviTransaction(inactiviteMax, surBlocage)..relancer();
+    _ouvertes[executor] = _SuiviTransaction(inactiviteMax, surBlocage)
+      ..relancer();
     return resultat;
   }
 
@@ -352,8 +395,7 @@ class GardePosteVendeur extends QueryInterceptor {
     _ferme = true;
     final restantes = Map.of(_ouvertes);
     _ouvertes.clear();
-    for (final MapEntry(key: transaction, value: suivi)
-        in restantes.entries) {
+    for (final MapEntry(key: transaction, value: suivi) in restantes.entries) {
       suivi.arreter();
       try {
         await transaction.rollback();

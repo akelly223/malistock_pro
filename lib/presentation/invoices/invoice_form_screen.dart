@@ -15,6 +15,7 @@ import '../../core/widgets/article_autocomplete_field.dart';
 import '../../core/widgets/cart_line_tile.dart';
 import '../../core/widgets/discount_input_field.dart';
 import '../../core/widgets/discount_summary.dart';
+import '../../core/widgets/tiers_search_field.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/constants/db_constants.dart';
 import '../../domain/entities/article.dart';
@@ -188,12 +189,14 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
           remiseMontant: e.remiseMontant,
         );
       } else {
-        _panier.insert(0, CartItemInput(
-          articleId: article.id,
-          articleNom: article.nom,
-          quantite: 1,
-          prixUnitaire: article.prixVente,
-        ));
+        _panier.insert(
+            0,
+            CartItemInput(
+              articleId: article.id,
+              articleNom: article.nom,
+              quantite: 1,
+              prixUnitaire: article.prixVente,
+            ));
       }
     });
     _rafraichirStockDisponible(article.id);
@@ -349,9 +352,8 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
                 selected: {payeEnTotalite},
                 onSelectionChanged: (s) => setStateDialog(() {
                   payeEnTotalite = s.first;
-                  montantController.text = payeEnTotalite
-                      ? _totalFinal.toStringAsFixed(0)
-                      : '0';
+                  montantController.text =
+                      payeEnTotalite ? _totalFinal.toStringAsFixed(0) : '0';
                 }),
               ),
               const SizedBox(height: 16),
@@ -381,8 +383,7 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
                       value: DbConstants.paymentVirement,
                       child: Text('Virement')),
                   DropdownMenuItem(
-                      value: DbConstants.paymentCheque,
-                      child: Text('Chèque')),
+                      value: DbConstants.paymentCheque, child: Text('Chèque')),
                 ],
                 onChanged: (v) => setStateDialog(() => mode = v!),
               ),
@@ -404,15 +405,12 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
           ),
           actions: [
             TextButton(
-                onPressed: () => context.pop(),
-                child: const Text('Annuler')),
+                onPressed: () => context.pop(), child: const Text('Annuler')),
             AppButton(
               label: 'Valider la vente',
               onPressed: () {
-                final montant =
-                    double.tryParse(montantController.text) ?? 0;
-                context
-                    .pop(_PaiementResultat(montant: montant, mode: mode));
+                final montant = double.tryParse(montantController.text) ?? 0;
+                context.pop(_PaiementResultat(montant: montant, mode: mode));
               },
             ),
           ],
@@ -422,8 +420,7 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
   }
 
   void _snack(String msg) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   // ── Build ────────────────────────────────────────────────────────
@@ -433,7 +430,7 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
     if (_estEdition) _chargerFactureExistante();
 
     final storesAsync = ref.watch(storesListProvider);
-    final clientsAsync = ref.watch(filteredClientsProvider);
+    final clientsAsync = ref.watch(tousClientsProvider);
 
     storesAsync.whenData((stores) {
       if (_storeId == null && stores.isNotEmpty && !_estEdition) {
@@ -483,9 +480,8 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
                               return CartLineTile(
                                 key: ValueKey(_panier[index].articleId),
                                 item: _panier[index],
-                                stockDisponible:
-                                    _stockDisponibleParArticle[
-                                        _panier[index].articleId],
+                                stockDisponible: _stockDisponibleParArticle[
+                                    _panier[index].articleId],
                                 coutRevient:
                                     _coutParArticle[_panier[index].articleId],
                                 onChanged: (line) =>
@@ -505,8 +501,7 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
             padding: const EdgeInsets.all(24),
             decoration: const BoxDecoration(
               color: AppColors.surface,
-              border:
-                  Border(left: BorderSide(color: AppColors.border)),
+              border: Border(left: BorderSide(color: AppColors.border)),
             ),
             child: SingleChildScrollView(
               child: Column(
@@ -519,8 +514,7 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text('Magasin',
-                            style:
-                                TextStyle(fontWeight: FontWeight.w600)),
+                            style: TextStyle(fontWeight: FontWeight.w600)),
                         const SizedBox(height: 6),
                         DropdownButtonFormField<int>(
                           value: _storeId,
@@ -547,22 +541,19 @@ class _InvoiceFormScreenState extends ConsumerState<InvoiceFormScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text('Client (optionnel)',
-                            style:
-                                TextStyle(fontWeight: FontWeight.w600)),
+                            style: TextStyle(fontWeight: FontWeight.w600)),
                         const SizedBox(height: 6),
-                        DropdownButtonFormField<int?>(
-                          value: _clientId,
-                          decoration: const InputDecoration(
-                              hintText: 'Vente comptoir'),
-                          items: [
-                            const DropdownMenuItem<int?>(
-                                value: null,
-                                child: Text('Vente comptoir')),
-                            ...clients.map((c) => DropdownMenuItem<int?>(
-                                value: c.id, child: Text(c.nom))),
+                        TiersSearchField(
+                          label: 'Client',
+                          libelleAucun: 'Vente comptoir',
+                          selectedId: _clientId,
+                          options: [
+                            for (final c in clients)
+                              TiersOption(
+                                  id: c.id, nom: c.nom, telephone: c.telephone),
                           ],
-                          onChanged: (v) {
-                            setState(() => _clientId = v);
+                          onChanged: (o) {
+                            setState(() => _clientId = o?.id);
                             _planifierSauvegarde();
                           },
                         ),

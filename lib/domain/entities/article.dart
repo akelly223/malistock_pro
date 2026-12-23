@@ -1,3 +1,5 @@
+import 'conditionnement.dart';
+
 /// Entité article (produit). [stockTotal] est la somme du stock sur
 /// tous les magasins, [stockMinimum] déclenche l'alerte de stock faible.
 class ArticleEntity {
@@ -6,6 +8,7 @@ class ArticleEntity {
   final String nom;
   final int? categorieId;
   final String? categorieNom;
+
   /// Coût de revient = coût moyen pondéré (CMUP), recalculé à chaque achat.
   final double prixAchat;
   final double prixVente;
@@ -24,6 +27,10 @@ class ArticleEntity {
   /// Code-barres / ISBN (forme canonique, voir `canoniserCodeBarres`).
   final String? codeBarres;
 
+  /// Renseigné quand l'article a été trouvé par le code-barres d'un de ses
+  /// lots (carton…) : la ligne de vente est alors créée dans ce lot.
+  final Conditionnement? conditionnementScanne;
+
   const ArticleEntity({
     required this.id,
     required this.code,
@@ -40,7 +47,28 @@ class ArticleEntity {
     this.description,
     this.codeBarres,
     this.dernierPrixAchat,
+    this.conditionnementScanne,
   });
+
+  /// Même article, trouvé par le code-barres du lot [c].
+  ArticleEntity scanneDans(Conditionnement c) => ArticleEntity(
+        id: id,
+        code: code,
+        nom: nom,
+        categorieId: categorieId,
+        categorieNom: categorieNom,
+        prixAchat: prixAchat,
+        prixVente: prixVente,
+        stockMinimum: stockMinimum,
+        stockTotal: stockTotal,
+        dateCreation: dateCreation,
+        actif: actif,
+        tauxTvaDefaut: tauxTvaDefaut,
+        description: description,
+        codeBarres: codeBarres,
+        dernierPrixAchat: dernierPrixAchat,
+        conditionnementScanne: c,
+      );
 
   ArticleEntity copyWith({
     String? code,
@@ -72,7 +100,8 @@ class ArticleEntity {
   bool get estEnRuptureTotale => stockTotal <= 0;
 
   /// Stock sous le seuil minimum mais pas encore épuisé.
-  bool get estEnAlerteFaible => !estEnRuptureTotale && stockTotal <= stockMinimum;
+  bool get estEnAlerteFaible =>
+      !estEnRuptureTotale && stockTotal <= stockMinimum;
 
   /// Conservé pour compatibilité : vrai dès que le stock atteint ou
   /// passe sous le seuil minimum (faible OU rupture).

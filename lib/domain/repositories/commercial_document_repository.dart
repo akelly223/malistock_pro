@@ -86,6 +86,32 @@ abstract class CommercialDocumentRepository {
     required String userNom,
   });
 
+  /// Règlement d'une vente depuis l'écran de saisie (bouton « Règlement »,
+  /// comme Sage). [montantRecu] au-delà du reste à payer = monnaie rendue :
+  /// seul le reste est encaissé. Un premier règlement qui solde la vente est
+  /// traité comme une vente payée comptant (pas de reçu, mouvement de caisse
+  /// « vente ») ; sinon c'est un paiement ordinaire avec reçu.
+  ///
+  /// Retourne le montant à rendre au client.
+  Future<double> reglerVente(
+    int docId, {
+    required double montantRecu,
+    required String modePaiement,
+    required int userId,
+    required String userNom,
+  });
+
+  /// « Imprimer… » d'une vente déjà enregistrée sous un autre type
+  /// (Proforma, BC, BL) : la facture [factureId], non réglée, est annulée
+  /// (stock remis) et la pièce [input] est créée validée à sa place.
+  /// Retourne l'id de la nouvelle pièce.
+  Future<int> remplacerVenteParPiece(
+    int factureId,
+    DocumentInput input, {
+    required int userId,
+    required String userNom,
+  });
+
   /// Comptabilise une facture validée (facture → facture_comptabilisee).
   Future<void> comptabiliser(int id,
       {required int userId, required String userNom});

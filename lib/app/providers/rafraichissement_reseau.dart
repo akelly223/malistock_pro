@@ -77,13 +77,16 @@ class _RafraichissementReseauState
       'invoices', 'invoice_items', 'payments', 'client_debts', //
     });
     final stock = touche(const {
-      'articles', 'article_stocks', 'stock_movements', 'categories', //
+      'articles', 'article_stocks', 'stock_movements', 'categories',
+      'article_conditionnements', //
     });
 
     if (stock) {
       ref.invalidate(articlesListProvider);
       ref.invalidate(filteredArticlesProvider);
       ref.invalidate(articlesRecentsProvider);
+      ref.invalidate(conditionnementsArticleProvider);
+
       ref.invalidate(stockAlertsProvider);
       ref.invalidate(stockAlertsCountProvider);
     }
@@ -106,6 +109,7 @@ class _RafraichissementReseauState
     }
     if (ventes || touche(const {'clients'})) {
       ref.invalidate(filteredClientsProvider);
+      ref.invalidate(tousClientsProvider);
       ref.invalidate(clientByIdProvider);
       ref.invalidate(clientHistoriqueAchatsProvider);
       ref.invalidate(clientHistoriquePaiementsProvider);

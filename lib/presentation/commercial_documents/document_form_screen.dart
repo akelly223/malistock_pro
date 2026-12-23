@@ -22,13 +22,15 @@ import '../../domain/entities/article.dart';
 import '../../domain/entities/document_type.dart';
 import '../../domain/entities/document_input.dart';
 import '../../core/services/document_printable_mapper.dart';
-import '../../core/services/pdf_document_service.dart';
 import '../articles/providers/article_provider.dart';
 import '../settings/providers/settings_provider.dart';
 import 'documents_list_screen.dart' show routePrefixPourType;
 import 'providers/commercial_document_providers.dart';
 import 'providers/document_form_notifier.dart';
 import 'widgets/choix_type_impression_dialog.dart';
+import 'widgets/format_impression_dialog.dart';
+import 'widgets/reglement_dialog.dart';
+import '../stores/providers/store_provider.dart';
 
 /// Formulaire de création / édition d'un document commercial V2.
 ///
@@ -84,6 +86,7 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
         // stock et paiement (voir CommercialDocumentRepository.modifierVente).
         if (doc.estVenteModifiable) {
           notifier.setMontantDejaPaye(doc.montantPaye);
+          notifier.setNumeroPiece(doc.numero);
         }
 
         // Récupérer le taux TVA depuis la première ligne (toutes les lignes
@@ -105,15 +108,28 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
             prixUnitaireHt: l.prixUnitaireHt,
             tauxTva: 0,
             remiseLignePct: l.remiseLignePct,
+            conditionnement: l.conditionnement,
+            facteurConditionnement: l.facteurConditionnement,
           ));
         }
+        notifier.terminerChargement();
       });
     } else {
       // Mode création : essaie de charger un brouillon existant
       WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final notifier = ref.read(documentFormProvider(_key).notifier);
+        // Magasin proposé d'office (le premier) : une facture Sage
+        // s'enregistre dès le premier article, il lui faut un magasin.
+        final stores = await ref.read(storesListProvider.future);
+        if (!mounted) return;
+        if (ref.read(documentFormProvider(_key)).storeId == null &&
+            stores.isNotEmpty) {
+          notifier.setStore(stores.first.id);
+        }
+        // Brouillon d'avant la saisie Sage pour une facture : repris une
+        // fois (il devient une vraie facture), puis supprimé.
         final draft = await _draftService.chargerDocument(_draftType);
         if (draft == null || !mounted) return;
-        final notifier = ref.read(documentFormProvider(_key).notifier);
         if (draft.clientId != null) {
           notifier.setClient(draft.clientId, draft.clientNom);
         }
@@ -140,6 +156,9 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
       documentFormProvider(_key),
       (prev, next) {
         _dernierEtat = next;
+        if (next.pieceId != null && prev?.pieceId == null) {
+          _draftService.supprimerDocument(_draftType);
+        }
         if (next.documentCreeeId != null) {
           _estSoumis = true;
           _timerSauvegarde?.cancel();
@@ -147,6 +166,7 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
           return;
         }
         if (!_estSoumis &&
+            _brouillonActif &&
             widget.documentId == null &&
             next.lignes.isNotEmpty) {
           _planifierSauvegarde(next);
@@ -154,6 +174,10 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
       },
     );
   }
+
+  /// Brouillons locaux pour les pièces autres que la facture : la facture,
+  /// elle, est enregistrée en base au fil de la saisie (comme Sage).
+  bool get _brouillonActif => widget.type != DocumentType.facture;
 
   void _planifierSauvegarde(DocumentFormState state) {
     _timerSauvegarde?.cancel();
@@ -186,6 +210,7 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
     _timerSauvegarde?.cancel();
     final state = _dernierEtat;
     if (!_estSoumis &&
+        _brouillonActif &&
         widget.documentId == null &&
         state != null &&
         state.lignes.isNotEmpty) {
@@ -226,8 +251,10 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
   /// Facture), enregistre la vente dans ce type, l'imprime, puis ouvre la
   /// fiche du document créé.
   Future<void> _imprimerSous() async {
-    final cible = await showChoixTypeImpressionDialog(context);
-    if (cible == null || !mounted) return;
+    final choix = await showChoixTypeImpressionDialog(context);
+    if (choix == null || !mounted) return;
+    final cible = choix.type;
+    final sage = ref.read(documentFormProvider(_key)).estSaisieSage;
 
     final notifier = ref.read(documentFormProvider(_key).notifier);
     _impressionEnCours = true;
@@ -243,7 +270,8 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
             await ref.read(commercialDocumentRepositoryProvider).getParId(id);
         final settings = await ref.read(appSettingsProvider.future);
         if (doc != null) {
-          await PdfDocumentService.printDocument(
+          await imprimerAuFormat(
+            choix.format,
             document: doc.toPrintableDocument(),
             settings: settings,
           );
@@ -260,8 +288,146 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
     } finally {
       _impressionEnCours = false;
     }
-    if (mounted) {
-      context.pushReplacement('${routePrefixPourType(cible)}/$id');
+    if (!mounted) return;
+    if (sage && cible == DocumentType.facture) {
+      // Comme Sage : la facture imprimée reste ouverte.
+      _invaliderTout(id);
+      return;
+    }
+    context.pushReplacement('${routePrefixPourType(cible)}/$id');
+  }
+
+  // ── Saisie Sage (facture) ─────────────────────────────────────────────────
+
+  DocumentFormNotifier get _notifier =>
+      ref.read(documentFormProvider(_key).notifier);
+
+  void _message(String texte, {Color? couleur}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(texte), backgroundColor: couleur));
+  }
+
+  /// Bouton « Règlement » : encaisse tout ou partie de la facture.
+  Future<void> _regler() async {
+    final etat = ref.read(documentFormProvider(_key));
+    if (etat.resteAPayer <= 0.01) {
+      _message('Cette facture est déjà réglée.');
+      return;
+    }
+    final saisie = await showReglementDialog(context, reste: etat.resteAPayer);
+    if (saisie == null || !mounted) return;
+    final aRendre = await _notifier.regler(saisie.montant, saisie.mode);
+    if (aRendre == null || !mounted) return;
+    final id = ref.read(documentFormProvider(_key)).factureId;
+    if (id != null) _invaliderTout(id);
+    _message(
+      aRendre > 0.01
+          ? 'Règlement enregistré — rendre '
+              '${CurrencyFormatter.format(aRendre)} au client'
+          : 'Règlement enregistré',
+      couleur: aRendre > 0.01 ? AppColors.warning : AppColors.success,
+    );
+  }
+
+  /// Fermeture (bouton, Échap ou flèche retour) : la facture est enregistrée,
+  /// comme dans Sage. Retourne true si l'écran peut se fermer.
+  Future<bool> _preparerFermeture() async {
+    final etat = ref.read(documentFormProvider(_key));
+    if (!etat.estSaisieSage) return true;
+    final id = etat.factureId;
+
+    if (etat.lignes.isEmpty) {
+      if (id == null) return true;
+      // Facture vidée de ses articles : on l'annule (stock remis).
+      final dejaPaye = etat.montantDejaPaye ?? 0;
+      final confirme = dejaPaye <= 0.01 && etat.pieceId != null ||
+          await _confirmer(
+            'Facture vide',
+            'La facture ${etat.numeroPiece ?? ''} n\'a plus d\'article. '
+                'Elle va être annulée'
+                '${dejaPaye > 0.01 ? ' et ${CurrencyFormatter.format(dejaPaye)} rendus au client' : ''}.',
+            'Annuler la facture',
+          );
+      if (!confirme) return false;
+      final ok = await _notifier.annulerFactureVide();
+      if (ok) {
+        _invaliderTout(id);
+        invalidateStockDependentProviders(ref);
+      }
+      return ok;
+    }
+
+    if (!await _notifier.enregistrerMaintenant()) {
+      if (!mounted) return false;
+      return _confirmer(
+        'Facture non enregistrée',
+        'La dernière modification n\'a pas pu être enregistrée. '
+            'Fermer quand même (elle sera perdue) ?',
+        'Fermer',
+      );
+    }
+    final enregistre = ref.read(documentFormProvider(_key));
+    final idFinal = enregistre.factureId;
+    if (idFinal != null) {
+      _invaliderTout(idFinal);
+      invalidateStockDependentProviders(ref);
+    }
+    return true;
+  }
+
+  Future<bool> _confirmer(String titre, String texte, String action) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(titre),
+        content: Text(texte),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Retour')),
+          AppButton(
+              label: action, onPressed: () => Navigator.of(ctx).pop(true)),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  bool _fermetureEnCours = false;
+
+  /// Passe à true une fois la facture enregistrée : le [PopScope] laisse
+  /// alors l'écran se fermer.
+  bool _fermetureAutorisee = false;
+
+  Future<void> _fermer() async {
+    if (_fermetureEnCours) return;
+    _fermetureEnCours = true;
+    try {
+      if (await _preparerFermeture() && mounted) {
+        setState(() => _fermetureAutorisee = true);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.go(widget.routePrefix);
+          }
+        });
+      }
+    } finally {
+      _fermetureEnCours = false;
+    }
+  }
+
+  /// Bouton « Nouvelle » : la facture en cours est enregistrée, on en
+  /// commence une autre.
+  Future<void> _nouvelle() async {
+    if (!await _preparerFermeture() || !mounted) return;
+    if (widget.documentId != null) {
+      context.pushReplacement('${widget.routePrefix}/new');
+    } else {
+      _notifier.nouvelleSaisie();
     }
   }
 
@@ -336,23 +502,41 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
               content: Text(next.error!), backgroundColor: AppColors.danger),
         );
       }
+      if (next.info != null && prev?.infoSeq != next.infoSeq) {
+        _message(next.info!, couleur: AppColors.warning);
+      }
     });
 
     // Brut HT = somme des totaux lignes avant remise globale
     final sousTotalHt =
         formState.lignes.fold(0.0, (s, l) => s + l.totaux.totalHt);
+    final sage = formState.estSaisieSage;
+    // Magasin et date fixés une fois la facture enregistrée (le stock est
+    // déjà sorti de ce magasin).
+    final enTeteFige = sage && formState.factureId != null;
 
-    return Scaffold(
+    final ecran = Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: Text(
-          widget.documentId == null
-              ? 'Nouveau ${widget.type.libelle}'
-              : 'Modifier ${widget.type.libelle}',
-        ),
+        title: Text(_titre(formState)),
+        actions: [
+          if (sage) _IndicateurEnregistrement(formState: formState),
+          if (sage && formState.factureId != null)
+            TextButton.icon(
+              icon: const Icon(Icons.description_outlined, size: 18),
+              label: const Text('Fiche'),
+              onPressed: () async {
+                final id = formState.factureId!;
+                if (!await _preparerFermeture() || !context.mounted) return;
+                setState(() => _fermetureAutorisee = true);
+                context.pushReplacement('${widget.routePrefix}/$id');
+              },
+            ),
+          const SizedBox(width: 8),
+        ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -372,13 +556,13 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
               showConditions: (widget.type == DocumentType.facture ||
                       widget.type == DocumentType.factureComptabilisee) &&
                   !formState.estVenteComptoirDirecte,
-              onClientChanged: (id) => notifier.setClient(id, null),
-              onStoreChanged: notifier.setStore,
-              onDateChanged: notifier.setDate,
+              onClientChanged: notifier.setClient,
+              onStoreChanged: enTeteFige ? null : notifier.setStore,
+              onDateChanged: enTeteFige ? null : notifier.setDate,
               onReferenceChanged: notifier.setReferenceExterne,
               onConditionsChanged: notifier.setConditionsReglement,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             DocumentLinesEditor(
               lignes: formState.lignes,
               onSearchArticle: _chercherArticles,
@@ -391,6 +575,14 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
               onMettreAJour: notifier.mettreAJourLigne,
               onSupprimer: notifier.supprimerLigne,
               coutParArticle: _coutParArticle,
+              conditionnementsParArticle: {
+                for (final id in {
+                  for (final l in formState.lignes) l.input.articleId,
+                })
+                  if (ref.watch(conditionnementsArticleProvider(id)).valueOrNull
+                      case final c?)
+                    id: c,
+              },
               articlesRecents: formState.storeId == null
                   ? const []
                   : ref
@@ -398,7 +590,7 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
                           .valueOrNull ??
                       const [],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             DocumentTotalsFooter(
               totalHtBrut: sousTotalHt,
               totalHt: formState.totalHt,
@@ -411,14 +603,14 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
               onAppliquerTvaChanged: notifier.setAppliquerTva,
               onTvaChanged: notifier.setTvaGlobale,
             ),
-            if (formState.estModificationVente) ...[
+            if (!sage && formState.estModificationVente) ...[
               const SizedBox(height: 24),
               _RecapPaiementModification(
                 dejaPaye: formState.montantDejaPaye!,
                 nouveauTotal: formState.totalTtc,
               ),
             ],
-            if (formState.estVenteComptoirDirecte) ...[
+            if (!sage && formState.estVenteComptoirDirecte) ...[
               const SizedBox(height: 24),
               SalePaymentSection(
                 totalTtc: formState.totalTtc,
@@ -438,45 +630,168 @@ class _DocumentFormScreenState extends ConsumerState<DocumentFormScreen> {
           color: AppColors.surface,
           border: Border(top: BorderSide(color: AppColors.border)),
         ),
-        child: Row(
-          children: [
-            // Total toujours visible, sans descendre en bas de page.
-            Expanded(
-              child: Text(
-                'Total : ${CurrencyFormatter.format(formState.totalTtc)}',
-                style: AppTextStyles.h3,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            TextButton(
-              onPressed: () {
-                if (context.canPop()) context.pop();
-              },
-              child: const Text('Annuler'),
-            ),
-            const SizedBox(width: 12),
-            if (formState.estVenteComptoirDirecte) ...[
-              OutlinedButton.icon(
-                icon: const Icon(Icons.print_outlined),
-                label: const Text('Imprimer…'),
-                onPressed: formState.peutEnregistrer && !formState.isLoading
-                    ? _imprimerSous
-                    : null,
-              ),
-              const SizedBox(width: 12),
-            ],
-            AppButton(
-              label: formState.estVenteComptoirDirecte
-                  ? 'Enregistrer la vente'
-                  : 'Enregistrer',
-              icon: Icons.save_outlined,
-              isLoading: formState.isLoading,
-              onPressed: formState.peutEnregistrer && !formState.isLoading
-                  ? notifier.sauvegarder
-                  : null,
-            ),
-          ],
+        child: sage ? _barreSage(formState) : _barreClassique(formState),
+      ),
+    );
+
+    if (!sage) return ecran;
+    // Fermer = enregistrer, comme dans Sage (flèche retour comprise).
+    return PopScope(
+      canPop: _fermetureAutorisee,
+      onPopInvokedWithResult: (aFerme, _) {
+        if (!aFerme) _fermer();
+      },
+      child: ecran,
+    );
+  }
+
+  String _titre(DocumentFormState s) {
+    if (s.estSaisieSage) {
+      if (s.numeroPiece != null) return 'Facture ${s.numeroPiece}';
+      return widget.documentId == null ? 'Nouvelle facture' : 'Facture';
+    }
+    return widget.documentId == null
+        ? 'Nouveau ${widget.type.libelle}'
+        : 'Modifier ${widget.type.libelle}';
+  }
+
+  Widget _barreClassique(DocumentFormState formState) {
+    final notifier = _notifier;
+    return Row(
+      children: [
+        // Total toujours visible, sans descendre en bas de page.
+        Expanded(
+          child: Text(
+            'Total : ${CurrencyFormatter.format(formState.totalTtc)}',
+            style: AppTextStyles.h3,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
+        TextButton(
+          onPressed: () {
+            if (context.canPop()) context.pop();
+          },
+          child: const Text('Annuler'),
+        ),
+        const SizedBox(width: 12),
+        if (formState.estVenteComptoirDirecte) ...[
+          OutlinedButton.icon(
+            icon: const Icon(Icons.print_outlined),
+            label: const Text('Imprimer…'),
+            onPressed: formState.peutEnregistrer && !formState.isLoading
+                ? _imprimerSous
+                : null,
+          ),
+          const SizedBox(width: 12),
+        ],
+        AppButton(
+          label: formState.estVenteComptoirDirecte
+              ? 'Enregistrer la vente'
+              : 'Enregistrer',
+          icon: Icons.save_outlined,
+          isLoading: formState.isLoading,
+          onPressed: formState.peutEnregistrer && !formState.isLoading
+              ? notifier.sauvegarder
+              : null,
+        ),
+      ],
+    );
+  }
+
+  /// Barre du bas de la saisie Sage : total, réglé, reste, puis Fermer,
+  /// Nouvelle, Imprimer et Règlement.
+  Widget _barreSage(DocumentFormState formState) {
+    final dejaPaye = formState.montantDejaPaye ?? 0;
+    final reste = formState.resteAPayer;
+    final peutAgir = formState.peutEnregistrer;
+    return Row(
+      children: [
+        Expanded(
+          child: Wrap(
+            spacing: 18,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('Total : ${CurrencyFormatter.format(formState.totalTtc)}',
+                  style: AppTextStyles.h3),
+              if (formState.factureId != null) ...[
+                Text('Réglé : ${CurrencyFormatter.format(dejaPaye)}',
+                    style: AppTextStyles.body),
+                Text(
+                  reste > 0.01
+                      ? 'Reste : ${CurrencyFormatter.format(reste)}'
+                      : 'Soldée',
+                  style: AppTextStyles.bodyBold.copyWith(
+                      color:
+                          reste > 0.01 ? AppColors.danger : AppColors.success),
+                ),
+              ],
+            ],
+          ),
+        ),
+        TextButton(onPressed: _fermer, child: const Text('Fermer')),
+        const SizedBox(width: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: const Text('Nouvelle'),
+          onPressed: formState.lignes.isEmpty && formState.factureId == null
+              ? null
+              : _nouvelle,
+        ),
+        const SizedBox(width: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.print_outlined, size: 18),
+          label: const Text('Imprimer…'),
+          onPressed: peutAgir ? _imprimerSous : null,
+        ),
+        const SizedBox(width: 8),
+        AppButton(
+          label: 'Règlement',
+          icon: Icons.payments_outlined,
+          onPressed: peutAgir && reste > 0.01 ? _regler : null,
+        ),
+      ],
+    );
+  }
+}
+
+/// Où en est l'enregistrement automatique de la facture (barre de titre).
+class _IndicateurEnregistrement extends StatelessWidget {
+  final DocumentFormState formState;
+  const _IndicateurEnregistrement({required this.formState});
+
+  @override
+  Widget build(BuildContext context) {
+    final (icone, texte, couleur) = switch (formState.etatEnregistrement) {
+      EtatEnregistrement.enCours => (
+          Icons.sync_rounded,
+          'Enregistrement…',
+          AppColors.textSecondary
+        ),
+      EtatEnregistrement.enregistre => (
+          Icons.cloud_done_outlined,
+          'Enregistrée',
+          AppColors.success
+        ),
+      EtatEnregistrement.echec => (
+          Icons.error_outline_rounded,
+          'Non enregistrée',
+          AppColors.danger
+        ),
+      EtatEnregistrement.aucun => (
+          Icons.edit_note_rounded,
+          'Enregistrée dès le 1er article',
+          AppColors.textSecondary
+        ),
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icone, size: 16, color: couleur),
+          const SizedBox(width: 4),
+          Text(texte, style: TextStyle(fontSize: 12.5, color: couleur)),
+        ],
       ),
     );
   }

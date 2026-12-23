@@ -18,12 +18,14 @@ import '../../core/widgets/document_payment_panel.dart';
 import '../../core/widgets/document_status_badge.dart';
 import '../../core/widgets/document_totals_footer.dart';
 import '../../domain/entities/commercial_document.dart';
+import '../../domain/entities/conditionnement.dart';
 import '../../domain/entities/document_input.dart';
 import '../../domain/entities/document_type.dart';
 import '../../core/widgets/document_transform_dialog.dart';
 import '../settings/providers/settings_provider.dart';
 import 'documents_list_screen.dart' show routePrefixPourType;
 import 'providers/commercial_document_providers.dart';
+import 'widgets/format_impression_dialog.dart';
 
 /// Écran de détail d'un document commercial V2 (toutes pièces confondues).
 class DocumentDetailScreen extends ConsumerStatefulWidget {
@@ -41,8 +43,7 @@ class DocumentDetailScreen extends ConsumerStatefulWidget {
       _DocumentDetailScreenState();
 }
 
-class _DocumentDetailScreenState
-    extends ConsumerState<DocumentDetailScreen> {
+class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
   bool _isLoading = false;
 
   void _invaliderTout() {
@@ -217,10 +218,16 @@ class _DocumentDetailScreenState
   }
 
   Future<void> _imprimer(DocumentEntity doc) async {
+    // Seules les factures existent aussi en ticket de caisse.
+    final format = doc.type == DocumentType.facture
+        ? await showFormatImpressionDialog(context)
+        : FormatImpression.a4;
+    if (format == null || !mounted) return;
     setState(() => _isLoading = true);
     try {
       final settings = await ref.read(appSettingsProvider.future);
-      await PdfDocumentService.printDocument(
+      await imprimerAuFormat(
+        format,
         document: doc.toPrintableDocument(),
         settings: settings,
       );
@@ -268,8 +275,8 @@ class _DocumentDetailScreenState
         content: TextField(
           controller: ctrl,
           autofocus: true,
-          decoration:
-              const InputDecoration(labelText: 'Motif *', hintText: 'Ex: Erreur de saisie'),
+          decoration: const InputDecoration(
+              labelText: 'Motif *', hintText: 'Ex: Erreur de saisie'),
         ),
         actions: [
           TextButton(
@@ -314,9 +321,8 @@ class _DocumentDetailScreenState
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: docAsync.whenOrNull(
-              data: (doc) => doc != null
-                  ? DocumentStatusBadge(statut: doc.statut)
-                  : null,
+              data: (doc) =>
+                  doc != null ? DocumentStatusBadge(statut: doc.statut) : null,
             ),
           ),
         ],
@@ -336,8 +342,8 @@ class _DocumentDetailScreenState
             onEditer: (doc.statut.estModifiable || doc.estVenteModifiable) &&
                     Permissions.peutModifierDocument(
                         utilisateur, doc.createdById)
-                ? () => context.push(
-                    '${widget.routePrefix}/${widget.documentId}/edit')
+                ? () => context
+                    .push('${widget.routePrefix}/${widget.documentId}/edit')
                 : null,
             onTransformer: doc.statut == DocumentStatut.valide &&
                     Permissions.peutAnnulerOuTransformer(utilisateur)
@@ -352,8 +358,7 @@ class _DocumentDetailScreenState
             onAjouterPaiement: _enregistrerPaiement,
           );
         },
-        loading: () =>
-            const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Erreur : $e')),
       ),
     );
@@ -393,10 +398,9 @@ class _DocumentBody extends StatelessWidget {
       ? doc.totalHt / (1.0 - doc.remiseGlobalePct / 100.0)
       : doc.totalHt;
 
-  double get _tvaGlobalePct =>
-      doc.lignes.isNotEmpty && doc.totalTva > 0
-          ? doc.lignes.first.tauxTva
-          : 0.0;
+  double get _tvaGlobalePct => doc.lignes.isNotEmpty && doc.totalTva > 0
+      ? doc.lignes.first.tauxTva
+      : 0.0;
 
   @override
   Widget build(BuildContext context) {
@@ -421,15 +425,14 @@ class _DocumentBody extends StatelessWidget {
                   tvaGlobalePct: _tvaGlobalePct,
                   appliquerTva: doc.totalTva > 0,
                   montantPaye: montrerPaiements ? doc.montantPaye : null,
-                  statutPaiement:
-                      montrerPaiements ? doc.statutPaiement : null,
+                  statutPaiement: montrerPaiements ? doc.statutPaiement : null,
                 ),
                 if (montrerPaiements) ...[
                   const SizedBox(height: 24),
                   DocumentPaymentPanel(
                     document: doc,
-                    peutPayer: doc.statut == DocumentStatut.valide &&
-                        !doc.estPaye,
+                    peutPayer:
+                        doc.statut == DocumentStatut.valide && !doc.estPaye,
                     isLoading: isLoading,
                     onAjouterPaiement: onAjouterPaiement,
                   ),
@@ -559,8 +562,7 @@ class _Champ extends StatelessWidget {
   final String valeur;
   final IconData icon;
 
-  const _Champ(
-      {required this.label, required this.valeur, required this.icon});
+  const _Champ({required this.label, required this.valeur, required this.icon});
 
   @override
   Widget build(BuildContext context) {
@@ -603,18 +605,14 @@ class _LignesTable extends StatelessWidget {
         children: [
           // En-tête
           Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: const BoxDecoration(
               color: AppColors.primaryLight,
-              borderRadius:
-                  BorderRadius.vertical(top: Radius.circular(12)),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
             ),
             child: Row(
               children: [
-                const Expanded(
-                    flex: 4,
-                    child: _ColHeader('Désignation')),
+                const Expanded(flex: 4, child: _ColHeader('Désignation')),
                 const SizedBox(
                     width: 60, child: _ColHeader('Qté', right: true)),
                 const SizedBox(
@@ -622,11 +620,9 @@ class _LignesTable extends StatelessWidget {
                 const SizedBox(
                     width: 70, child: _ColHeader('TVA', right: true)),
                 const SizedBox(
-                    width: 90,
-                    child: _ColHeader('Total HT', right: true)),
+                    width: 90, child: _ColHeader('Total HT', right: true)),
                 const SizedBox(
-                    width: 90,
-                    child: _ColHeader('Total TTC', right: true)),
+                    width: 90, child: _ColHeader('Total TTC', right: true)),
               ],
             ),
           ),
@@ -641,8 +637,8 @@ class _LignesTable extends StatelessWidget {
               final l = e.value;
               return Container(
                 color: i.isEven ? AppColors.surface : AppColors.background,
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 child: Row(
                   children: [
                     Expanded(
@@ -650,15 +646,18 @@ class _LignesTable extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(l.articleNom,
-                              style: AppTextStyles.body),
-                          Text(l.articleCode,
+                          Text(l.articleNom, style: AppTextStyles.body),
+                          Text(
+                              l.conditionnement == null
+                                  ? l.articleCode
+                                  : '${l.articleCode} · ${l.conditionnement} de '
+                                      '${formaterQuantite(l.facteurConditionnement)}',
                               style: AppTextStyles.caption),
                           if (l.remiseLignePct > 0)
                             Text(
                               'Remise ligne: ${l.remiseLignePct.toStringAsFixed(1)}%',
-                              style: AppTextStyles.caption.copyWith(
-                                  color: AppColors.warning),
+                              style: AppTextStyles.caption
+                                  .copyWith(color: AppColors.warning),
                             ),
                         ],
                       ),
@@ -666,8 +665,7 @@ class _LignesTable extends StatelessWidget {
                     SizedBox(
                       width: 60,
                       child: Text(
-                        l.quantite.toStringAsFixed(
-                            l.quantite == l.quantite.truncate() ? 0 : 2),
+                        formaterQuantite(l.quantiteSaisie),
                         textAlign: TextAlign.right,
                         style: AppTextStyles.body,
                       ),
@@ -675,7 +673,7 @@ class _LignesTable extends StatelessWidget {
                     SizedBox(
                       width: 110,
                       child: Text(
-                        CurrencyFormatter.formatSansDevise(l.prixUnitaireHt),
+                        CurrencyFormatter.formatSansDevise(l.prixSaisi),
                         textAlign: TextAlign.right,
                         style: AppTextStyles.body,
                       ),

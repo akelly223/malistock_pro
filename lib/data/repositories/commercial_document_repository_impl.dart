@@ -44,6 +44,49 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
         notesLigne: l.notesLigne,
       );
 
+  /// Conditionnements des lignes (colonnes hors schéma Drift, v27) :
+  /// ligneId → (libellé, facteur), pour les seules lignes vendues par lot.
+  Future<Map<int, (String, double)>> _conditionnementsLignes(
+      List<int> idsDocuments) async {
+    final resultat = <int, (String, double)>{};
+    for (final ids in idsDocuments.slices(500)) {
+      final rows = await _db.customSelect(
+        'SELECT id, conditionnement, facteur_conditionnement '
+        'FROM document_lines WHERE conditionnement IS NOT NULL '
+        'AND document_id IN (${List.filled(ids.length, '?').join(',')})',
+        variables: [for (final id in ids) Variable.withInt(id)],
+      ).get();
+      for (final r in rows) {
+        resultat[r.read<int>('id')] = (
+          r.read<String>('conditionnement'),
+          r.readNullable<double>('facteur_conditionnement') ?? 1,
+        );
+      }
+    }
+    return resultat;
+  }
+
+  /// Enregistre le conditionnement des lignes vendues par lot, retrouvées
+  /// par leur position dans le document [docId].
+  Future<void> _enregistrerConditionnements(
+      int docId, Iterable<(int, String?, double)> lignes) async {
+    for (final (position, libelle, facteur) in lignes) {
+      if (libelle == null) continue;
+      await _db.customStatement(
+        'UPDATE document_lines SET conditionnement = ?, '
+        'facteur_conditionnement = ? WHERE document_id = ? AND position = ?',
+        [libelle, facteur, docId, position],
+      );
+    }
+  }
+
+  Future<void> _enregistrerConditionnementsInputs(
+          int docId, List<DocumentLigneInput> lignes) =>
+      _enregistrerConditionnements(docId, [
+        for (var i = 0; i < lignes.length; i++)
+          (i, lignes[i].conditionnement, lignes[i].facteurConditionnement),
+      ]);
+
   DocumentPaiementEntity _toPaiementEntity(DocumentPayment p) =>
       DocumentPaiementEntity(
         id: p.id,
@@ -67,6 +110,8 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
   Future<List<DocumentEntity>> _toEntities(
       List<CommercialDocument> docs) async {
     final lignes = <int, List<DocumentLine>>{};
+    final conditionnements =
+        await _conditionnementsLignes(docs.map((d) => d.id).toList());
     final paiements = <int, List<DocumentPayment>>{};
     final clients = <int, Client>{};
     final magasins = <int, Store>{};
@@ -103,7 +148,7 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
     return [
       for (final d in docs)
         _assembler(d, lignes[d.id] ?? const [], paiements[d.id] ?? const [],
-            clients[d.clientId], magasins[d.storeId]),
+            clients[d.clientId], magasins[d.storeId], conditionnements),
     ];
   }
 
@@ -113,6 +158,7 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
     List<DocumentPayment> paiementRows,
     Client? client,
     Store? store,
+    Map<int, (String, double)> conditionnements,
   ) {
     final clientNom = client?.nom;
     final clientNif = client?.nif;
@@ -144,7 +190,11 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
       notes: doc.notes,
       referenceExterne: doc.referenceExterne,
       conditionsReglement: doc.conditionsReglement,
-      lignes: ligneRows.map(_toLigneEntity).toList(),
+      lignes: [
+        for (final l in ligneRows)
+          _toLigneEntity(l).avecConditionnement(
+              conditionnements[l.id]?.$1, conditionnements[l.id]?.$2),
+      ],
       paiements: paiementRows.map(_toPaiementEntity).toList(),
     );
   }
@@ -286,6 +336,7 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
             .map((e) => _ligneInputToCompanion(e.value, e.key))
             .toList(),
       );
+      await _enregistrerConditionnementsInputs(docId, input.lignes);
 
       if (input.createdById != null) {
         await _ajouterHistorique(
@@ -386,8 +437,10 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
             .map((e) => _ligneInputToCompanion(e.value, e.key))
             .toList(),
       );
+      await _enregistrerConditionnementsInputs(docId, input.lignes);
 
       // Une vente comptoir n'a pas de brouillon intermédiaire : elle est
+
       // créée directement validée.
       await _db.commercialDocumentsDao.mettreAJourStatut(
         docId,
@@ -471,9 +524,8 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
       await _caisse.encaisser(
         userId: userId,
         // Au-delà du total, c'est la monnaie rendue au client.
-        montant: montantPayeInitial < totaux.ttc
-            ? montantPayeInitial
-            : totaux.ttc,
+        montant:
+            montantPayeInitial < totaux.ttc ? montantPayeInitial : totaux.ttc,
         mode: modePaiementInitial,
         numero: numero,
         type: TypeMouvementCaisse.vente,
@@ -507,6 +559,7 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
                   .copyWith(documentId: Value(docId)),
             );
       }
+      await _enregistrerConditionnementsInputs(docId, lignes);
 
       // Recalcule les totaux
       final totaux = _calculerTotaux(lignes, doc.remiseGlobalePct);
@@ -594,6 +647,7 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
                   .copyWith(documentId: Value(docId)),
             );
       }
+      await _enregistrerConditionnementsInputs(docId, input.lignes);
       final totaux = _calculerTotaux(input.lignes, input.remiseGlobalePct);
       await _db.commercialDocumentsDao.mettreAJourTotaux(
         docId,
@@ -719,9 +773,8 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
           type == DocumentType.factureComptabilisee) {
         await _caisse.rembourser(
           userId: userId,
-          montant: row.montantPaye < row.totalTtc
-              ? row.montantPaye
-              : row.totalTtc,
+          montant:
+              row.montantPaye < row.totalTtc ? row.montantPaye : row.totalTtc,
           numero: row.numero,
           type: TypeMouvementCaisse.annulation,
         );
@@ -736,6 +789,87 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
         userId: userId,
         userNom: userNom,
       );
+    });
+  }
+
+  @override
+  Future<double> reglerVente(
+    int docId, {
+    required double montantRecu,
+    required String modePaiement,
+    required int userId,
+    required String userNom,
+  }) async {
+    return _db.transaction(() async {
+      final row = await _db.commercialDocumentsDao.getParId(docId);
+      if (row == null) throw Exception('Document $docId non trouvé');
+      final reste = row.totalTtc - row.montantPaye;
+      if (reste <= 0.01) {
+        throw Exception('${row.numero} est déjà entièrement réglée');
+      }
+      if (montantRecu <= 0) throw Exception('Montant invalide');
+      final encaisse = montantRecu < reste ? montantRecu : reste;
+      final aRendre = montantRecu - encaisse;
+
+      final comptant = row.montantPaye <= 0.01 && encaisse >= reste - 0.01;
+      if (!comptant) {
+        await enregistrerPaiement(
+          docId,
+          DocumentPaiementInput(
+            montant: encaisse,
+            datePaiement: DateTime.now(),
+            modePaiement: modePaiement,
+          ),
+          userId: userId,
+          userNom: userNom,
+        );
+        return aRendre;
+      }
+
+      // Vente payée comptant en une fois : même traitement qu'un paiement
+      // intégral saisi à la création (la facture suffit, pas de reçu).
+      await _db.commercialDocumentsDao
+          .mettreAJourMontantPaye(docId, row.totalTtc, row.totalTtc);
+      await _caisse.encaisser(
+        userId: userId,
+        montant: encaisse,
+        mode: modePaiement,
+        numero: row.numero,
+        type: TypeMouvementCaisse.vente,
+      );
+      await _ajouterHistorique(
+        documentId: docId,
+        action: 'paiement_ajoute',
+        description:
+            'Paiement ${encaisse.toStringAsFixed(0)} FCFA ($modePaiement)',
+        userId: userId,
+        userNom: userNom,
+      );
+      return aRendre;
+    });
+  }
+
+  @override
+  Future<int> remplacerVenteParPiece(
+    int factureId,
+    DocumentInput input, {
+    required int userId,
+    required String userNom,
+  }) async {
+    return _db.transaction(() async {
+      final row = await _db.commercialDocumentsDao.getParId(factureId);
+      if (row == null) throw Exception('Document $factureId non trouvé');
+      if (row.montantPaye > 0.01) {
+        throw Exception('${row.numero} a déjà reçu un règlement : '
+            'imprimez-la comme facture.');
+      }
+      await annuler(
+        factureId,
+        userId: userId,
+        userNom: userNom,
+        motif: 'enregistrée comme ${input.type.libelle}',
+      );
+      return creerValide(input, userId: userId, userNom: userNom);
     });
   }
 
@@ -855,6 +989,10 @@ class CommercialDocumentRepositoryImpl implements CommercialDocumentRepository {
         ),
         lignesCibles,
       );
+      await _enregistrerConditionnements(cibleId, [
+        for (final l in sourceEntity.lignes)
+          (l.position, l.conditionnement, l.facteurConditionnement),
+      ]);
 
       // ── Met à jour le statut source ───────────────────────────────────────
       // Partielle : la source reste 'valide' (livraison incomplète).

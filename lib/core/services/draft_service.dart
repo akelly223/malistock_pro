@@ -33,7 +33,8 @@ abstract final class DraftType {
         _ => t.name,
       };
 
-  static String libelle(String type) => const {
+  static String libelle(String type) =>
+      const {
         vente: 'Vente',
         achat: 'Achat fournisseur',
         devis: 'Devis',
@@ -47,7 +48,8 @@ abstract final class DraftType {
       }[type] ??
       type;
 
-  static String route(String type) => const {
+  static String route(String type) =>
+      const {
         vente: '/invoices/new',
         achat: '/purchases/new',
         devis: '/quotes/new',
@@ -201,8 +203,7 @@ class DraftService {
         articleNom: m['articleNom'] as String,
         quantite: (m['quantite'] as num).toDouble(),
         prixUnitaire: (m['prixUnitaire'] as num).toDouble(),
-        remisePourcentage:
-            (m['remisePourcentage'] as num?)?.toDouble() ?? 0,
+        remisePourcentage: (m['remisePourcentage'] as num?)?.toDouble() ?? 0,
         remiseMontant: (m['remiseMontant'] as num?)?.toDouble() ?? 0,
       );
 
@@ -211,6 +212,8 @@ class DraftService {
         'articleNom': i.articleNom,
         'quantite': i.quantite,
         'prixAchatUnitaire': i.prixAchatUnitaire,
+        if (i.estParLot) 'conditionnement': i.conditionnement,
+        if (i.estParLot) 'facteur': i.facteurConditionnement,
       };
 
   PurchaseCartItemInput _purchaseItemFromJson(Map<String, dynamic> m) =>
@@ -219,6 +222,8 @@ class DraftService {
         articleNom: m['articleNom'] as String,
         quantite: (m['quantite'] as num).toDouble(),
         prixAchatUnitaire: (m['prixAchatUnitaire'] as num).toDouble(),
+        conditionnement: m['conditionnement'] as String?,
+        facteurConditionnement: (m['facteur'] as num?)?.toDouble() ?? 1,
       );
 
   Map<String, dynamic> _ligneToJson(DocumentLigneInput l) => {
@@ -229,6 +234,8 @@ class DraftService {
         'prixUnitaireHt': l.prixUnitaireHt,
         'tauxTva': l.tauxTva,
         'remiseLignePct': l.remiseLignePct,
+        if (l.estParLot) 'conditionnement': l.conditionnement,
+        if (l.estParLot) 'facteur': l.facteurConditionnement,
       };
 
   DocumentLigneInput _ligneFromJson(Map<String, dynamic> m) =>
@@ -240,6 +247,8 @@ class DraftService {
         prixUnitaireHt: (m['prixUnitaireHt'] as num).toDouble(),
         tauxTva: (m['tauxTva'] as num?)?.toDouble() ?? 0,
         remiseLignePct: (m['remiseLignePct'] as num?)?.toDouble() ?? 0,
+        conditionnement: m['conditionnement'] as String?,
+        facteurConditionnement: (m['facteur'] as num?)?.toDouble() ?? 1,
       );
 
   Map<String, dynamic> _remiseToJson(RemiseGlobale r) =>
@@ -423,8 +432,7 @@ class DraftService {
         dateDocument: m['dateDocument'] != null
             ? DateTime.tryParse(m['dateDocument'] as String)
             : null,
-        remiseGlobalePct:
-            (m['remiseGlobalePct'] as num?)?.toDouble() ?? 0,
+        remiseGlobalePct: (m['remiseGlobalePct'] as num?)?.toDouble() ?? 0,
         appliquerTva: m['appliquerTva'] as bool? ?? false,
         tvaGlobalePct: (m['tvaGlobalePct'] as num?)?.toDouble() ?? 18.0,
         notes: m['notes'] as String?,
@@ -441,8 +449,7 @@ class DraftService {
     }
   }
 
-  Future<void> supprimerDocument(String draftType) =>
-      _supprimer(draftType);
+  Future<void> supprimerDocument(String draftType) => _supprimer(draftType);
 
   // ── Global ──────────────────────────────────────────────────────────────
 
